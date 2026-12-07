@@ -214,6 +214,7 @@ fun MainScreen(
                 pillTransparency = settings.volumeSliderPillTransparency,
                 volumeSliderBlur = settings.volumeSliderBlur,
                 pillBlurDp = settings.volumeSliderPillBlurDp,
+                colors = settings.hudColors(),
                 onMusicFractionChanged = onVolumeFractionUpdated,
                 onOpenSettings = { localModalVisible = false },
                 onDismiss = {

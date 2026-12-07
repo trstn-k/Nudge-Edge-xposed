@@ -575,6 +575,21 @@ class NudgeAccessibilityService : AccessibilityService() {
     @Volatile
     private var ringNormalizedVolume = 0.5f
 
+    // Fork: ring / notification / alarm levels for the mixer. They used to be read only when the mixer
+    // recomposed (in practice: when media volume changed), so those pills looked stuck after a change.
+    private data class MixerStreamLevels(val ring: Float? = null, val notification: Float? = null, val alarm: Float? = null)
+
+    private val mixerStreamLevels = MutableStateFlow(MixerStreamLevels())
+
+    private fun refreshMixerStreamLevels() {
+        val fine = if (::fineVolumeController.isInitialized) fineVolumeController else null
+        mixerStreamLevels.value = MixerStreamLevels(
+            ring = fine?.readSystemNormalizedVolume(AudioManager.STREAM_RING) ?: ringNormalizedVolume,
+            notification = fine?.readSystemNormalizedVolume(AudioManager.STREAM_NOTIFICATION),
+            alarm = fine?.readSystemNormalizedVolume(AudioManager.STREAM_ALARM)
+        )
+    }
+
     private fun isDialerApp(packageName: String): Boolean {
         if (packageName.isBlank()) return false
         val lower = packageName.lowercase()
@@ -740,11 +755,13 @@ class NudgeAccessibilityService : AccessibilityService() {
                 if (dndActiveModeTypeState.value == DndModeType.SILENT_RING || effectiveSettingsState.value.dndModeType == DndModeType.SILENT_RING) {
                     dndState.value = (newRinger != AudioManager.RINGER_MODE_NORMAL)
                 }
+                refreshMixerStreamLevels()
                 return
             }
             if (action != "android.media.VOLUME_CHANGED_ACTION") return
             val streamType = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1)
             if (streamType < 0) return
+            if (streamType != AudioManager.STREAM_MUSIC) refreshMixerStreamLevels()
             val osNewValue = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE", -1)
 
             audioScope?.launch {
@@ -4130,10 +4147,12 @@ class NudgeAccessibilityService : AccessibilityService() {
                 } else 100
                 val previewTarget by effectivePreviewTargetState.collectAsState()
                 val isMixerVisible = isOpen || previewTarget == PreviewTarget.AUDIO_MIXER || previewTarget == PreviewTarget.MIXER
+                val mixerLevels by mixerStreamLevels.collectAsState()
 
                 LaunchedEffect(isMixerVisible) {
                     if (isMixerVisible) {
                         while (isActive) {
+                            refreshMixerStreamLevels()
                             appVolumeController.refreshActiveApps()
                             delay(500L)
                         }
@@ -4174,10 +4193,11 @@ class NudgeAccessibilityService : AccessibilityService() {
                         },
                         onStreamScrubStateChanged = { _, isScrubbing ->
                             hudScrubbing = isScrubbing
+                            if (!isScrubbing) refreshMixerStreamLevels()
                         },
-                        ringFractionExternal = if (::fineVolumeController.isInitialized) fineVolumeController.readSystemNormalizedVolume(AudioManager.STREAM_RING) else ringNormalizedVolume,
-                        notificationFractionExternal = if (::fineVolumeController.isInitialized) fineVolumeController.readSystemNormalizedVolume(AudioManager.STREAM_NOTIFICATION) else null,
-                        alarmFractionExternal = if (::fineVolumeController.isInitialized) fineVolumeController.readSystemNormalizedVolume(AudioManager.STREAM_ALARM) else null,
+                        ringFractionExternal = mixerLevels.ring,
+                        notificationFractionExternal = mixerLevels.notification,
+                        alarmFractionExternal = mixerLevels.alarm,
                         isVisible = isMixerVisible,
                         isHoldingVolUpAtMax = isHoldingVolUpAtMax.collectAsState().value,
                         isHoldingVolDownAtMin = isHoldingVolDownAtMin.collectAsState().value,
@@ -4226,6 +4246,7 @@ class NudgeAccessibilityService : AccessibilityService() {
                         pillTransparency = latestSettings.volumeSliderPillTransparency,
                         volumeSliderBlur = latestSettings.volumeSliderBlur,
                         pillBlurDp = latestSettings.volumeSliderPillBlurDp,
+                        colors = latestSettings.hudColors(),
                         onAppVolumeChanged = { uid, fraction ->
                             appVolumeController.setAppVolume(uid, fraction)
                         }
