@@ -239,6 +239,8 @@ fun PopSetupTab(
 
         com.nudge.edge.xposed.BackGestureToggleCard(settings = settings)
 
+        com.nudge.edge.extrabutton.ExtraButtonPopCard(settings = settings, repository = repository)
+
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
