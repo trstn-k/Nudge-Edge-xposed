@@ -110,6 +110,7 @@ import com.nudge.edge.model.PersistentNudge
 import com.nudge.edge.model.PersistentNudgeAction
 import com.nudge.edge.model.PreviewTarget
 import com.nudge.edge.model.ScreenEdge
+import com.nudge.edge.model.hudColors
 import com.nudge.edge.model.TriggerSource
 import com.nudge.edge.model.toScreenEdge
 import com.nudge.edge.ui.components.ActionsPanelOverlay
@@ -3650,6 +3651,7 @@ class NudgeAccessibilityService : AccessibilityService() {
                                 volumeSliderBlur = latestSettings.volumeSliderBlur,
                                 pillBlurDp = latestSettings.volumeSliderPillBlurDp,
                                 lightMode = latestSettings.lightMode,
+                                colors = latestSettings.hudColors(),
                                 onVolumeScrub = { frac ->
                                     alongsideScrubFraction = frac
                                     appVolumeController.setAppVolume(primaryApp.uid, frac)
@@ -3704,6 +3706,7 @@ class NudgeAccessibilityService : AccessibilityService() {
                             volumeSliderBlur = latestSettings.volumeSliderBlur,
                             pillBlurDp = latestSettings.volumeSliderPillBlurDp,
                             lightMode = latestSettings.lightMode,
+                            colors = latestSettings.hudColors(),
                             onVolumeScrub = { fraction ->
                                 applyTargetActiveStreamFraction(fraction, latestSettings)
                             },
@@ -3784,6 +3787,7 @@ class NudgeAccessibilityService : AccessibilityService() {
                                 volumeSliderBlur = latestSettings.volumeSliderBlur,
                                 pillBlurDp = latestSettings.volumeSliderPillBlurDp,
                                 lightMode = latestSettings.lightMode,
+                                colors = latestSettings.hudColors(),
                                 onVolumeScrub = { frac ->
                                     alongsideScrubFraction = frac
                                     appVolumeController.setAppVolume(primaryApp.uid, frac)
@@ -3865,6 +3869,7 @@ class NudgeAccessibilityService : AccessibilityService() {
                                 volumeSliderBlur = latestSettings.volumeSliderBlur,
                                 pillBlurDp = latestSettings.volumeSliderPillBlurDp,
                                 lightMode = latestSettings.lightMode,
+                                colors = latestSettings.hudColors(),
                                 onVolumeScrub = { fraction ->
                                     applyTargetActiveStreamFraction(fraction, latestSettings)
                                 },
@@ -3976,6 +3981,7 @@ class NudgeAccessibilityService : AccessibilityService() {
                                 volumeSliderBlur = latestSettings.volumeSliderBlur,
                                 pillBlurDp = latestSettings.volumeSliderPillBlurDp,
                                 lightMode = latestSettings.lightMode,
+                                colors = latestSettings.hudColors(),
                                 onVolumeScrub = { fraction ->
                                     applyTargetActiveStreamFraction(fraction, latestSettings)
                                 },

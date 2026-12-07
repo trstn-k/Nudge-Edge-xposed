@@ -59,6 +59,7 @@ import com.nudge.edge.model.LivePreviewController
 import com.nudge.edge.model.NudgeSettings
 import com.nudge.edge.model.PreviewTarget
 import com.nudge.edge.model.ScreenEdge
+import com.nudge.edge.model.hudColors
 import com.nudge.edge.model.toScreenEdge
 import com.nudge.edge.ui.components.ActionsPanelOverlay
 import com.nudge.edge.ui.components.DndSilentBezelOverlay
@@ -473,6 +474,7 @@ private fun LocalFallbackEdgePreviewLayer(
                     volumeSliderFluidityPercent = settings.volumeSliderFluidityPercent,
                     pillTransparency = settings.volumeSliderPillTransparency,
                     pillBlurDp = settings.volumeSliderPillBlurDp,
+                    colors = settings.hudColors(),
                     onVolumeScrub = onScrubFraction,
                     onScrubStateChanged = onScrubStateChanged,
                     onOpenMenu = onOpenMenu,

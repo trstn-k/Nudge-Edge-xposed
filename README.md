@@ -1,3 +1,53 @@
+> [!WARNING]
+> **This is an unofficial personal fork** of **[Nudge by DarkAspect1](https://github.com/DarkAspect1/Nudge-Edge)**. All credit for the original app goes to them, so please support the original project!
+>
+> - **Written by AI:** all changes in this fork were written by Claude (Anthropic's AI, via Claude Code) for my personal use. I did not write or review the code myself.
+> - **Tested on one phone only:** my OnePlus 15 running Resurrection Remix, rooted with KernelSU Next + Vector. It may not work on other devices or ROMs.
+> - **No warranty:** use it at your own risk; I'm not responsible if anything breaks. The back-gesture feature hooks into System UI. If System UI ever crash-loops, reboot into **KernelSU safe mode** (turns off all modules) or **disable the Nudge module in Vector** and reboot. With adb or a root shell, `settings put global nudge_back_cfg 0` also switches the back gesture off.
+> - **Why it's public:** I hope DarkAspect1 finds some of these ideas useful for the main app. Any of this code may be taken upstream freely.
+
+## What's different in this fork
+
+- **Color customization** (Slider HUD tab → Colors) for the volume slider HUD and the edge pops:
+  - *Simple:* one base and one accent color. Track and icon colors are derived automatically with enough contrast.
+  - *Advanced:* pick every color individually.
+  - Dark and Light Mode each keep their own palette.
+- **Follow System Theme:** a switch under Light Mode that lets the system decide between Dark and Light Mode.
+- **Nudge-style back gesture** (Xposed module): replaces System UI's floating back arrow with an edge pop in the same shape and colors as Nudge's pops. Turn it on in the Edge Pop tab and adjust depth, height, chevron and glow in the Slider HUD tab.
+- **Vector Module card** (Settings tab): module status, one-tap permission grant via Shizuku, a **back-gesture debug log** with a copy button, and a System UI restart button (no root needed).
+- **Fork notice:** the links in "About Nudge" first remind you that this is a fork.
+
+**Back-gesture requirements:**
+
+- Root with Zygisk (tested: KernelSU Next + NeoZygisk/ReZygisk)
+- [Vector](https://github.com/JingMatrix/Vector) or another Xposed framework with the modern libxposed API 101+ (only tested with Vector)
+- Module scope: **System UI**
+- Gesture navigation
+- `WRITE_SECURE_SETTINGS` for Nudge, so it can send settings to System UI: one tap in Settings → Vector Module (via Shizuku), or `adb shell pm grant com.nudge.edge android.permission.WRITE_SECURE_SETTINGS`
+
+All other Nudge features work without root, just like in the original app.
+
+## Install
+
+1. **Uninstall the original Nudge first.** This build is signed with a different key, so it can't update over it (your Nudge settings are reset).
+2. Download the APK from [Releases](https://github.com/trstn-k/Nudge-Edge-xposed/releases) and install it.
+3. Open Nudge and enable its accessibility service (Shizuku can do this for you).
+4. *Optional, for the back gesture:* enable the Nudge module in Vector with **System UI** as scope, then reboot. In Nudge, open Settings → Vector Module → *Grant via Shizuku*, then switch on **Back Gesture Pop** in the Edge Pop tab.
+
+## Credits
+
+- **[Nudge](https://github.com/DarkAspect1/Nudge-Edge)** by DarkAspect1: the original app. This fork keeps its license, GPL-3.0 (see [LICENSE](LICENSE)).
+- **[EdgeBackCustomizer](https://github.com/cq61tech/EdgeBackCustomizer)** by cq61tech (MIT): the back-gesture hook follows its approach (hooking `BackPanel.onDraw` / `BackPanelController.onMotionEvent` and passing settings through `Settings.Global`). No code was copied from it.
+- **[libxposed API](https://github.com/libxposed/api)**, compile-only dependency of the back-gesture module.
+
+<br>
+
+---
+
+*Original README below.*
+
+---
+
 <p align="center">
   <img src="assets/NudgeIcon.png" alt="Nudge Edge icon" width="128" height="128">
 </p>

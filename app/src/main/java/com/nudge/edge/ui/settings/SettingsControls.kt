@@ -237,6 +237,8 @@ fun PopSetupTab(
             repository = repository
         )
 
+        com.nudge.edge.xposed.BackGestureToggleCard(settings = settings)
+
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
@@ -1186,6 +1188,14 @@ fun SliderHudTab(
                 )
             }
         }
+
+        ColorsCard(
+            settings = settings,
+            repository = repository,
+            extras = com.nudge.edge.xposed.rememberBackGestureColorExtras(settings)
+        )
+
+        com.nudge.edge.xposed.BackGestureShapeCard(settings = settings)
 
         Surface(
             shape = RoundedCornerShape(22.dp),
@@ -2294,6 +2304,8 @@ fun SystemTab(
             }
         }
 
+        com.nudge.edge.xposed.VectorModuleCard(settings = settings)
+
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
@@ -2469,6 +2481,7 @@ fun SystemTab(
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
             onClick = { repository.setLightMode(!settings.lightMode) },
+            enabled = !settings.followSystemTheme,
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -2498,7 +2511,9 @@ fun SystemTab(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = if (settings.lightMode) "Light theme active" else "Dark theme active",
+                            text = if (settings.followSystemTheme) {
+                                "Set by the system theme"
+                            } else if (settings.lightMode) "Light theme active" else "Dark theme active",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -2510,10 +2525,16 @@ fun SystemTab(
                 Spacer(modifier = Modifier.width(12.dp))
                 Switch(
                     checked = settings.lightMode,
-                    onCheckedChange = repository::setLightMode
+                    onCheckedChange = repository::setLightMode,
+                    enabled = !settings.followSystemTheme
                 )
             }
         }
+
+        FollowSystemThemeCard(settings = settings, repository = repository)
+
+        val forkLinks = rememberForkLinkGate()
+        ForkLinkDialog(forkLinks)
 
         Surface(
             shape = RoundedCornerShape(22.dp),
@@ -2571,7 +2592,9 @@ fun SystemTab(
                 ) {
                     Button(
                         onClick = {
-                            openUrlInDefaultBrowser(context, "https://github.com/DarkAspect1/Nudge-Edge/issues")
+                            forkLinks.open {
+                                openUrlInDefaultBrowser(context, "https://github.com/DarkAspect1/Nudge-Edge/issues")
+                            }
                         },
                         modifier = Modifier.weight(1.35f),
                         shape = CircleShape,
@@ -2594,7 +2617,9 @@ fun SystemTab(
 
                     OutlinedButton(
                         onClick = {
-                            openEmailClient(context, "whenwilluplay1@gmail.com")
+                            forkLinks.open {
+                                openEmailClient(context, "whenwilluplay1@gmail.com")
+                            }
                         },
                         modifier = Modifier.weight(0.95f),
                         shape = CircleShape,
@@ -2618,7 +2643,9 @@ fun SystemTab(
 
                 OutlinedButton(
                     onClick = {
-                        openUrlInDefaultBrowser(context, "https://github.com/DarkAspect1/Nudge-Edge/releases")
+                        forkLinks.open(forkUrl = "$FORK_REPO_URL/releases") {
+                            openUrlInDefaultBrowser(context, "https://github.com/DarkAspect1/Nudge-Edge/releases")
+                        }
                     },
                     modifier = Modifier.fillMaxWidth(),
                     shape = CircleShape,
@@ -3229,7 +3256,7 @@ private fun TriggerOptionRow(
 }
 
 @Composable
-private fun InlineStepperSlider(
+internal fun InlineStepperSlider(
     title: String,
     valueLabel: String,
     value: Float,

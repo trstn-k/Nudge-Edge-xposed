@@ -111,6 +111,8 @@ dependencies {
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
     implementation("org.lsposed.hiddenapibypass:hiddenapibypass:4.3")
+    // Back-gesture hook (com.nudge.edge.xposed): provided by the Xposed framework (Vector) at runtime.
+    compileOnly("io.github.libxposed:api:102.0.0")
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)
     testImplementation("org.json:json:20240303")

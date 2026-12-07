@@ -32,3 +32,12 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# Personal fork: reference APKs and test builds
+ref/
+out/
+
+# Personal working notes (kept local)
+CLAUDE.md
+PLAN.md
+docs/

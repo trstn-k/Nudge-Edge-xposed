@@ -79,6 +79,7 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import com.nudge.edge.model.HudColors
 import com.nudge.edge.model.ScreenEdge
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -89,11 +90,10 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-private val HudHousingBlack = Color(0xFF000000)
-private val HudTrackCharcoal = Color(0xFF2C2C2E)
-private val HudFillWhite = Color(0xFFFFFFFF)
-private val HudIconOnWhite = Color(0xFF6E6E73)
-private val HudIconOnDark = Color(0xFFFFFFFF)
+private val HudBluetoothRed = Color(0xFFFF453A)
+
+/** Applies an animation alpha on top of the color's own (user-chosen) alpha. */
+private fun Color.withAlphaFactor(factor: Float): Color = copy(alpha = alpha * factor)
 
 private const val SLOPE_ANGLE_RAD = 75.0 * PI / 180.0
 private val SLOPE_SIN = sin(SLOPE_ANGLE_RAD).toFloat()
@@ -496,6 +496,7 @@ fun VolumeSliderHud(
     volumeSliderBlur: Float = 0f,
     pillBlurDp: Float = 0f,
     lightMode: Boolean = false,
+    colors: HudColors? = null,
     isMuteAllSounds: Boolean = false,
     isThin: Boolean = false,
     thinHudEdgeInsetDp: Float = 6f,
@@ -1075,8 +1076,12 @@ fun VolumeSliderHud(
                 0f,
                 minOf(pillW, pillSpan) * 0.5f
             )
-            val effectiveHousingColor = if (lightMode) Color.White else HudHousingBlack
-            val effectiveFillColor = if (lightMode) Color.Black else HudFillWhite
+            val palette = colors ?: HudColors.stock(lightMode)
+            val effectiveHousingColor = Color(palette.housing)
+            val effectiveFillColor = Color(palette.fill)
+            val trackColor = Color(palette.track)
+            val iconOnTrackColor = Color(palette.icon)
+            val iconOnFillColor = Color(palette.iconOnFill)
             val cutoutThicknessPx = cutoutThicknessDp.dp.toPx()
             val bezelPadPx = (HUD_CUTOUT_BEZEL_PAD_DP * (1f - floatProgress) + animatedInsetDp).dp.toPx()
             val innerPadPx = HUD_CUTOUT_INNER_PAD_DP.dp.toPx()
@@ -1128,7 +1133,7 @@ fun VolumeSliderHud(
                         )
                         drawPath(
                             path = housingPath,
-                            color = effectiveHousingColor.copy(alpha = notchAlpha)
+                            color = effectiveHousingColor.withAlphaFactor(notchAlpha)
                         )
                     }
                     drawPath(
@@ -1164,7 +1169,7 @@ fun VolumeSliderHud(
                     }
                 }
 
-                drawPath(path = pillPath, color = HudTrackCharcoal.copy(alpha = effectiveUnfilledAlpha))
+                drawPath(path = pillPath, color = trackColor.withAlphaFactor(effectiveUnfilledAlpha))
                 if (blurRadiusPx > 0 && !isRuntimeBlurActive) {
                     drawPath(
                         path = pillPath,
@@ -1179,7 +1184,7 @@ fun VolumeSliderHud(
                 clipPath(pillPath) {
                     if (displayedFraction > 0.002f) {
                         drawRect(
-                            color = effectiveFillColor.copy(alpha = fillAlpha),
+                            color = effectiveFillColor.withAlphaFactor(fillAlpha),
                             topLeft = Offset(pillLeft, fillTop),
                             size = Size(pillW, pillBottom - fillTop)
                         )
@@ -1198,8 +1203,8 @@ fun VolumeSliderHud(
                         val counterText = "$counterSteps"
                         val counterTextSize = (pillW * 0.32f).coerceIn(10.dp.toPx(), 13.dp.toPx())
                         val counterCenterY = pillTop + minOf(pillW * 0.45f, 18.dp.toPx())
-                        val speakerColorDark = (if (isBluetoothConnected) Color(0xFFFF453A) else (if (lightMode) Color(0xFF1C1C1E) else HudIconOnDark)).copy(alpha = iconAlpha)
-                        val speakerColorWhite = (if (isBluetoothConnected) Color(0xFFFF453A) else (if (lightMode) Color.White else HudIconOnWhite)).copy(alpha = iconAlpha)
+                        val speakerColorDark = (if (isBluetoothConnected) HudBluetoothRed else iconOnTrackColor).withAlphaFactor(iconAlpha)
+                        val speakerColorWhite = (if (isBluetoothConnected) HudBluetoothRed else iconOnFillColor).withAlphaFactor(iconAlpha)
                         if (fillTop > pillTop) {
                             clipRect(pillLeft, pillTop, pillRight, fillTop) {
                                 if (showVolumeCounter) {
@@ -1208,7 +1213,7 @@ fun VolumeSliderHud(
                                             isAntiAlias = true
                                             textAlign = android.graphics.Paint.Align.CENTER
                                             textSize = counterTextSize
-                                            color = (if (lightMode) Color(0xFF1C1C1E) else HudIconOnDark).copy(alpha = iconAlpha).toArgb()
+                                            color = iconOnTrackColor.withAlphaFactor(iconAlpha).toArgb()
                                             typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
                                         }
                                         val baseline = counterCenterY - (textPaint.descent() + textPaint.ascent()) / 2f
@@ -1247,7 +1252,7 @@ fun VolumeSliderHud(
                                             isAntiAlias = true
                                             textAlign = android.graphics.Paint.Align.CENTER
                                             textSize = counterTextSize
-                                            color = (if (lightMode) Color.White else HudIconOnWhite).copy(alpha = iconAlpha).toArgb()
+                                            color = iconOnFillColor.withAlphaFactor(iconAlpha).toArgb()
                                             typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
                                         }
                                         val baseline = counterCenterY - (textPaint.descent() + textPaint.ascent()) / 2f
@@ -1326,7 +1331,7 @@ fun VolumeSliderHud(
                         )
                         drawPath(
                             path = housingPath,
-                            color = effectiveHousingColor.copy(alpha = notchAlpha)
+                            color = effectiveHousingColor.withAlphaFactor(notchAlpha)
                         )
                     }
                     drawPath(
@@ -1362,7 +1367,7 @@ fun VolumeSliderHud(
                     }
                 }
 
-                drawPath(path = pillPath, color = HudTrackCharcoal.copy(alpha = effectiveUnfilledAlpha))
+                drawPath(path = pillPath, color = trackColor.withAlphaFactor(effectiveUnfilledAlpha))
                 if (blurRadiusPx > 0 && !isRuntimeBlurActive) {
                     drawPath(
                         path = pillPath,
@@ -1377,7 +1382,7 @@ fun VolumeSliderHud(
                 clipPath(pillPath) {
                     if (displayedFraction > 0.002f) {
                         drawRect(
-                            color = effectiveFillColor.copy(alpha = fillAlpha),
+                            color = effectiveFillColor.withAlphaFactor(fillAlpha),
                             topLeft = Offset(pillLeft, pillTop),
                             size = Size(fillRight - pillLeft, pillW)
                         )
@@ -1396,8 +1401,8 @@ fun VolumeSliderHud(
                         val counterText = "$counterSteps"
                         val counterTextSize = (pillW * 0.32f).coerceIn(10.dp.toPx(), 13.dp.toPx())
                         val counterCenterX = pillRight - minOf(pillW * 0.45f, 18.dp.toPx())
-                        val speakerColorDark = (if (isBluetoothConnected) Color(0xFFFF453A) else (if (lightMode) Color(0xFF1C1C1E) else HudIconOnDark)).copy(alpha = iconAlpha)
-                        val speakerColorWhite = (if (isBluetoothConnected) Color(0xFFFF453A) else (if (lightMode) Color.White else HudIconOnWhite)).copy(alpha = iconAlpha)
+                        val speakerColorDark = (if (isBluetoothConnected) HudBluetoothRed else iconOnTrackColor).withAlphaFactor(iconAlpha)
+                        val speakerColorWhite = (if (isBluetoothConnected) HudBluetoothRed else iconOnFillColor).withAlphaFactor(iconAlpha)
                         if (fillRight > pillLeft) {
                             clipRect(pillLeft, pillTop, fillRight, pillBottom) {
                                 if (showVolumeCounter) {
@@ -1406,7 +1411,7 @@ fun VolumeSliderHud(
                                             isAntiAlias = true
                                             textAlign = android.graphics.Paint.Align.CENTER
                                             textSize = counterTextSize
-                                            color = (if (lightMode) Color.White else HudIconOnWhite).copy(alpha = iconAlpha).toArgb()
+                                            color = iconOnFillColor.withAlphaFactor(iconAlpha).toArgb()
                                             typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
                                         }
                                         val baseline = pillCenterY - (textPaint.descent() + textPaint.ascent()) / 2f
@@ -1445,7 +1450,7 @@ fun VolumeSliderHud(
                                             isAntiAlias = true
                                             textAlign = android.graphics.Paint.Align.CENTER
                                             textSize = counterTextSize
-                                            color = (if (lightMode) Color(0xFF1C1C1E) else HudIconOnDark).copy(alpha = iconAlpha).toArgb()
+                                            color = iconOnTrackColor.withAlphaFactor(iconAlpha).toArgb()
                                             typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
                                         }
                                         val baseline = pillCenterY - (textPaint.descent() + textPaint.ascent()) / 2f

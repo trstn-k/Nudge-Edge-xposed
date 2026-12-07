@@ -23,6 +23,7 @@ import com.nudge.edge.model.EdgeOrientationMapper
 import com.nudge.edge.model.EdgePopStyle
 import com.nudge.edge.model.NudgeSettings
 import com.nudge.edge.model.ScreenEdge
+import com.nudge.edge.model.resolvedEdgePopColor
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -444,6 +445,7 @@ fun EdgePopStripOverlay(
     }
 
     Canvas(modifier = modifier.fillMaxSize().graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)) {
+        val popColor = Color(settings.resolvedEdgePopColor)
         val isVertical = screenEdge == ScreenEdge.LEFT || screenEdge == ScreenEdge.RIGHT
         val axisLen = if (isVertical) size.height else size.width
         val volSpreadPx = settings.popHeightDp.dp.toPx()
@@ -537,7 +539,7 @@ fun EdgePopStripOverlay(
                         screenEdge = screenEdge
                     )
                 }
-                drawPath(path = scratchPath, color = Color.Black)
+                drawPath(path = scratchPath, color = popColor)
             }
         } else {
             val gapPx = abs(upCenterPx - downCenterPx) - volSpreadPx
@@ -557,7 +559,7 @@ fun EdgePopStripOverlay(
                     secondProtrusionPx = downP,
                     screenEdge = screenEdge
                 )
-                drawPath(path = scratchPath, color = Color.Black)
+                drawPath(path = scratchPath, color = popColor)
             } else {
                 if (upP > 0.25f) {
                     drawSinglePopAtCenter(
@@ -567,7 +569,8 @@ fun EdgePopStripOverlay(
                         centerPx = upCenterPx,
                         spreadPx = volSpreadPx,
                         protrusionPx = upP,
-                        screenEdge = screenEdge
+                        screenEdge = screenEdge,
+                        color = popColor
                     )
                 }
                 if (downP > 0.25f) {
@@ -578,7 +581,8 @@ fun EdgePopStripOverlay(
                         centerPx = downCenterPx,
                         spreadPx = volSpreadPx,
                         protrusionPx = downP,
-                        screenEdge = screenEdge
+                        screenEdge = screenEdge,
+                        color = popColor
                     )
                 }
             }
@@ -591,7 +595,8 @@ fun EdgePopStripOverlay(
                     centerPx = powerCenterPx,
                     spreadPx = powerSpreadPx,
                     protrusionPx = powerProtrusionPx,
-                    screenEdge = screenEdge
+                    screenEdge = screenEdge,
+                    color = popColor
                 )
             }
         }
@@ -755,7 +760,8 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSinglePopAtCent
     centerPx: Float,
     spreadPx: Float,
     protrusionPx: Float,
-    screenEdge: ScreenEdge
+    screenEdge: ScreenEdge,
+    color: Color
 ) {
     val startPx = centerPx - spreadPx * 0.5f
     when (screenEdge) {
@@ -769,7 +775,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSinglePopAtCent
                     protrusionPx = protrusionPx,
                     screenEdge = screenEdge
                 )
-                drawPath(path = path, color = Color.Black)
+                drawPath(path = path, color = color)
             }
         }
 
@@ -783,7 +789,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSinglePopAtCent
                     protrusionPx = protrusionPx,
                     screenEdge = screenEdge
                 )
-                drawPath(path = path, color = Color.Black)
+                drawPath(path = path, color = color)
             }
         }
     }

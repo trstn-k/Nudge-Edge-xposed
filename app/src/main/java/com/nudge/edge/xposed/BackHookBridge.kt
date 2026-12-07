@@ -1,0 +1,314 @@
+package com.nudge.edge.xposed
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.provider.Settings
+import com.nudge.edge.model.NudgeSettings
+import com.nudge.edge.model.customAccentColor
+import com.nudge.edge.model.hudColors
+import com.nudge.edge.service.ShizukuManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+
+/** Custom back-pop colors of one theme (advanced colors only); null = follow Nudge's colors. */
+data class BackPopCustomColors(
+    val bulge: Int? = null,
+    val chevron: Int? = null,
+    val glow: Int? = null
+) {
+    val isCustom: Boolean
+        get() = bulge != null || chevron != null || glow != null
+}
+
+/**
+ * Nudge-side settings for the back hook (kept out of NudgeSettings/DataStore to keep the upstream diff small).
+ * Like Nudge's palettes, the custom colors are kept per theme.
+ */
+data class BackHookUiState(
+    val enabled: Boolean = false,
+    val protrusionDp: Float = BackHookConfig.DEFAULT_PROTRUSION_DP,
+    val heightDp: Float = BackHookConfig.DEFAULT_HEIGHT_DP,
+    val chevron: Boolean = true,
+    val glow: Boolean = false,
+    val darkColors: BackPopCustomColors = BackPopCustomColors(),
+    val lightColors: BackPopCustomColors = BackPopCustomColors()
+) {
+    fun customColors(light: Boolean): BackPopCustomColors = if (light) lightColors else darkColors
+
+    fun withCustomColors(light: Boolean, transform: (BackPopCustomColors) -> BackPopCustomColors): BackHookUiState =
+        if (light) copy(lightColors = transform(lightColors)) else copy(darkColors = transform(darkColors))
+
+    /**
+     * The pop follows the slider HUD of that theme: bulge = housing (simple: base color), glow = fill
+     * (simple: accent), chevron = accent or automatic contrast. In advanced mode each can be picked.
+     */
+    fun resolvedColors(settings: NudgeSettings, light: Boolean): BackPopColors {
+        val hud = settings.hudColors(light)
+        val custom = if (settings.advancedColors) customColors(light) else BackPopCustomColors()
+        return BackPopColors(
+            bulge = custom.bulge ?: hud.housing,
+            chevron = custom.chevron ?: settings.customAccentColor(light),
+            glow = custom.glow ?: hud.fill
+        )
+    }
+
+    fun toConfig(settings: NudgeSettings): BackHookConfig = BackHookConfig(
+        enabled = enabled,
+        protrusionDp = protrusionDp,
+        heightDp = heightDp,
+        chevron = chevron,
+        glow = glow,
+        dark = resolvedColors(settings, light = false),
+        light = resolvedColors(settings, light = true),
+        theme = when {
+            settings.followSystemTheme -> BackHookConfig.THEME_SYSTEM
+            settings.lightMode -> BackHookConfig.THEME_LIGHT
+            else -> BackHookConfig.THEME_DARK
+        }
+    )
+}
+
+/** What SystemUI reported about itself (Settings.Global heartbeat). */
+data class BackHookHeartbeat(
+    val timeMillis: Long,
+    val framework: String,
+    val hooks: String,
+    val hookVersion: Int
+) {
+    /** The heartbeat was written after the current boot, i.e. by the SystemUI that is running now (or recently). */
+    val isFromCurrentBoot: Boolean
+        get() = timeMillis >= System.currentTimeMillis() - SystemClock.elapsedRealtime() - 5_000L
+
+    /** The running hook is older than the installed Nudge: a System UI restart loads the new code. */
+    val isOutdated: Boolean
+        get() = hookVersion < BackHookContract.HOOK_VERSION
+
+    companion object {
+        fun parse(raw: String?): BackHookHeartbeat? {
+            if (raw.isNullOrBlank()) return null
+            val map = raw.split(';').mapNotNull { part ->
+                val eq = part.indexOf('=')
+                if (eq > 0) part.substring(0, eq) to part.substring(eq + 1) else null
+            }.toMap()
+            val t = map["t"]?.toLongOrNull() ?: return null
+            return BackHookHeartbeat(
+                timeMillis = t,
+                framework = map["fw"] ?: "?",
+                hooks = map["hooks"] ?: "?",
+                hookVersion = map["hook"]?.toIntOrNull() ?: 0
+            )
+        }
+    }
+}
+
+enum class RestartOutcome {
+    /** System UI restarted and reported back. */
+    RESTARTED,
+
+    /** The hook got the command but System UI did not report back in time. */
+    UNCONFIRMED,
+
+    /** Neither the hook nor Shizuku could do it: the user has to restart System UI or reboot. */
+    MANUAL
+}
+
+/** Process-wide state shared by the back-gesture settings cards (they live on three different tabs). */
+internal object BackHookStore {
+    private const val PREFS = "nudge_back_hook"
+    private const val SYSTEMUI_RESTART_TIMEOUT_MS = 10_000L
+
+    private var stateFlow: MutableStateFlow<BackHookUiState>? = null
+    private val _granted = MutableStateFlow(false)
+    private val _heartbeat = MutableStateFlow<BackHookHeartbeat?>(null)
+
+    @Volatile
+    private var lastPushed: String? = null
+
+    val granted: StateFlow<Boolean> = _granted.asStateFlow()
+    val heartbeat: StateFlow<BackHookHeartbeat?> = _heartbeat.asStateFlow()
+
+    fun state(context: Context): StateFlow<BackHookUiState> = ensure(context).asStateFlow()
+
+    fun update(context: Context, transform: (BackHookUiState) -> BackHookUiState) {
+        val flow = ensure(context)
+        val next = transform(flow.value)
+        if (next == flow.value) return
+        flow.value = next
+        save(context, next)
+    }
+
+    fun resetColors(context: Context, light: Boolean) =
+        update(context) { state -> state.withCustomColors(light) { BackPopCustomColors() } }
+
+    fun refreshPermission(context: Context) {
+        _granted.value = hasWriteSecureSettings(context)
+    }
+
+    suspend fun refreshHeartbeat(context: Context) {
+        val hb = withContext(Dispatchers.IO) {
+            BackHookHeartbeat.parse(readGlobal(context, BackHookContract.KEY_HEARTBEAT))
+        }
+        _heartbeat.value = hb
+    }
+
+    /** Writes the config SystemUI observes, skipping writes that would not change anything. */
+    suspend fun push(context: Context, config: BackHookConfig): Boolean = withContext(Dispatchers.IO) {
+        if (!hasWriteSecureSettings(context)) return@withContext false
+        val value = config.serialize()
+        if (value == lastPushed) return@withContext true
+        val ok = try {
+            Settings.Global.putString(context.contentResolver, BackHookContract.KEY_CONFIG, value)
+        } catch (_: Throwable) {
+            false
+        }
+        if (ok) lastPushed = value
+        ok
+    }
+
+    /**
+     * Grants WRITE_SECURE_SETTINGS through Shizuku. If Shizuku is not running or not yet allowed,
+     * this opens Shizuku / its permission prompt first; [onDone] runs once the grant was attempted.
+     */
+    fun grantWithShizuku(context: Context, onDone: (Boolean) -> Unit) {
+        val appContext = context.applicationContext
+        ShizukuManager.runWithShizuku(appContext) {
+            Thread {
+                ShizukuManager.runCommand(
+                    "pm grant ${appContext.packageName} ${Manifest.permission.WRITE_SECURE_SETTINGS}"
+                )
+                val ok = hasWriteSecureSettings(appContext)
+                _granted.value = ok
+                Handler(Looper.getMainLooper()).post { onDone(ok) }
+            }.start()
+        }
+    }
+
+    /**
+     * Restarts System UI so Vector loads the installed Nudge hook code, without root:
+     *  1. a running hook (v2+) restarts System UI itself when Nudge writes the restart command;
+     *  2. otherwise Shizuku (shell) crashes System UI with `am crash`, and the system starts it again;
+     *  3. otherwise the user has to do it (Vector or reboot).
+     */
+    suspend fun restartSystemUi(context: Context): RestartOutcome = withContext(Dispatchers.IO) {
+        val hb = BackHookHeartbeat.parse(readGlobal(context, BackHookContract.KEY_HEARTBEAT))
+        val shizuku = ShizukuManager.hasShizukuPermission()
+        val pidBefore = if (shizuku) systemUiPid() else null
+        val hookCanRestart = hasWriteSecureSettings(context) && hb != null && hb.isFromCurrentBoot &&
+            hb.hookVersion >= BackHookContract.MIN_VERSION_RESTART_COMMAND
+
+        if (hookCanRestart) {
+            val sentAt = System.currentTimeMillis()
+            val sent = try {
+                Settings.Global.putString(
+                    context.contentResolver,
+                    BackHookContract.KEY_COMMAND,
+                    "${BackHookContract.COMMAND_RESTART}:$sentAt"
+                )
+            } catch (_: Throwable) {
+                false
+            }
+            if (sent) {
+                // No Shizuku fallback after this point: crashing a System UI that is already restarting
+                // would only count towards the system's crash-loop rescue.
+                val outcome = awaitRestart(context, sentAt, pidBefore)
+                refreshHeartbeat(context)
+                return@withContext outcome
+            }
+        }
+
+        if (shizuku) {
+            val sentAt = System.currentTimeMillis()
+            ShizukuManager.runCommand("am crash ${BackHookContract.SYSTEMUI_PACKAGE}")
+            val outcome = awaitRestart(context, sentAt, pidBefore)
+            refreshHeartbeat(context)
+            return@withContext if (outcome == RestartOutcome.RESTARTED) outcome else RestartOutcome.MANUAL
+        }
+        RestartOutcome.MANUAL
+    }
+
+    private suspend fun awaitRestart(context: Context, sentAt: Long, pidBefore: String?): RestartOutcome {
+        val deadline = SystemClock.elapsedRealtime() + SYSTEMUI_RESTART_TIMEOUT_MS
+        while (SystemClock.elapsedRealtime() < deadline) {
+            delay(400L)
+            if (pidBefore != null) {
+                val now = systemUiPid()
+                if (!now.isNullOrBlank() && now != pidBefore) return RestartOutcome.RESTARTED
+            }
+            val hb = BackHookHeartbeat.parse(readGlobal(context, BackHookContract.KEY_HEARTBEAT))
+            if (hb != null && hb.timeMillis >= sentAt) return RestartOutcome.RESTARTED
+        }
+        return RestartOutcome.UNCONFIRMED
+    }
+
+    private fun systemUiPid(): String? =
+        ShizukuManager.runCommand("pidof ${BackHookContract.SYSTEMUI_PACKAGE}").trim().takeIf { it.isNotEmpty() }
+
+    fun hasWriteSecureSettings(context: Context): Boolean =
+        context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
+
+    /** Blocking Settings.Global read (custom keys are readable without extra permissions). */
+    fun readGlobal(context: Context, key: String): String? = try {
+        Settings.Global.getString(context.contentResolver, key)
+    } catch (_: Throwable) {
+        null
+    }
+
+    @Synchronized
+    private fun ensure(context: Context): MutableStateFlow<BackHookUiState> {
+        stateFlow?.let { return it }
+        return MutableStateFlow(load(context.applicationContext)).also { stateFlow = it }
+    }
+
+    private fun load(context: Context): BackHookUiState {
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val d = BackHookUiState()
+        fun color(key: String): Int? = if (p.contains(key)) p.getInt(key, 0) else null
+        fun colors(prefix: String) = BackPopCustomColors(
+            bulge = color("${prefix}bulge_color"),
+            chevron = color("${prefix}chevron_color"),
+            glow = color("${prefix}glow_color")
+        )
+        // Test build 1 stored a custom bulge color as "color" + "follow_pop_color" = false.
+        val legacyBulge = if (!p.getBoolean("follow_pop_color", true)) color("color") else null
+        val dark = colors("").let { if (it.bulge == null && legacyBulge != null) it.copy(bulge = legacyBulge) else it }
+        return BackHookUiState(
+            enabled = p.getBoolean("enabled", d.enabled),
+            protrusionDp = p.getFloat("protrusion_dp", d.protrusionDp),
+            heightDp = p.getFloat("height_dp", d.heightDp),
+            chevron = p.getBoolean("chevron", d.chevron),
+            glow = p.getBoolean("glow", d.glow),
+            darkColors = dark,
+            // Until the light set is saved once, it starts as a copy of the colors picked before.
+            lightColors = if (p.getBoolean("light_colors_saved", false)) colors("light_") else dark
+        )
+    }
+
+    private fun save(context: Context, state: BackHookUiState) {
+        val editor = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean("enabled", state.enabled)
+            .putFloat("protrusion_dp", state.protrusionDp)
+            .putFloat("height_dp", state.heightDp)
+            .putBoolean("chevron", state.chevron)
+            .putBoolean("glow", state.glow)
+            .putBoolean("light_colors_saved", true)
+            .remove("follow_pop_color")
+            .remove("color")
+        fun putColor(key: String, value: Int?) {
+            if (value == null) editor.remove(key) else editor.putInt(key, value)
+        }
+        for ((prefix, colors) in listOf("" to state.darkColors, "light_" to state.lightColors)) {
+            putColor("${prefix}bulge_color", colors.bulge)
+            putColor("${prefix}chevron_color", colors.chevron)
+            putColor("${prefix}glow_color", colors.glow)
+        }
+        editor.apply()
+    }
+}
