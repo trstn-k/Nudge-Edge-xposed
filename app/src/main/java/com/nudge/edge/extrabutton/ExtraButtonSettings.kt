@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.nudge.edge.data.SettingsRepository
 import com.nudge.edge.model.EdgeSide
 import com.nudge.edge.model.NudgeSettings
+import com.nudge.edge.model.TriggerSource
 import com.nudge.edge.service.ShizukuManager
 import com.nudge.edge.service.ShizukuStatus
 import com.nudge.edge.ui.settings.CustomButtonScannerDialog
@@ -65,8 +66,12 @@ fun ExtraButtonPopCard(settings: NudgeSettings, repository: SettingsRepository) 
         ExtraButtonStore.preview()
     }
 
-    val buttonLabel = settings.customButtonLabel.takeIf { settings.customButtonTrigger != null && it.isNotBlank() }
-        ?: settings.customButtonTrigger?.let { "Key ${it.androidKeyCode ?: it.scanCode}" }
+    val buttonLabel = customButtonDisplayLabel(
+        source = settings.customButtonSource,
+        keyCode = settings.customButtonKeyCode,
+        scanCode = settings.customButtonScanCode,
+        label = settings.customButtonLabel
+    )
 
     Surface(
         shape = RoundedCornerShape(22.dp),
@@ -124,6 +129,11 @@ fun ExtraButtonPopCard(settings: NudgeSettings, repository: SettingsRepository) 
                             )
                         }
                         Spacer(modifier = Modifier.width(8.dp))
+                        if (buttonLabel != null) {
+                            TextButton(onClick = { repository.setCustomButton(keyCode = 0, scanCode = 0, label = "") }) {
+                                Text("Clear")
+                            }
+                        }
                         OutlinedButton(onClick = { scanning = true }) { Text("Detect") }
                     }
                     if (shizuku != ShizukuStatus.CONNECTED_AND_ACTIVE) {
@@ -250,4 +260,18 @@ fun ExtraButtonPopCard(settings: NudgeSettings, repository: SettingsRepository) 
             }
         )
     }
+}
+
+/**
+ * Name of the assigned custom button, or null when none is set. Follows the rule the service uses to match it:
+ * a button seen through Shizuku (`getevent -ql`) matches by scan code or by key name, and `getevent` prints known keys by
+ * name (`KEY_F13`, …) with no scan code. (`NudgeSettings.customButtonTrigger` needs a scan code there, which made the card
+ * show "No button set" for such buttons.)
+ */
+internal fun customButtonDisplayLabel(source: String, keyCode: Int, scanCode: Int, label: String): String? {
+    val viaShizuku = source == TriggerSource.SHIZUKU_GETEVENT.name
+    val assigned = if (viaShizuku) scanCode != 0 || label.isNotBlank() else keyCode != 0 || scanCode != 0
+    if (!assigned) return null
+    return label.takeIf { it.isNotBlank() }
+        ?: if (keyCode != 0) "Key code $keyCode" else "Scan code $scanCode"
 }

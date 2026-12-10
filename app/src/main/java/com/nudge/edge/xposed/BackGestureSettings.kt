@@ -25,6 +25,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -277,6 +278,8 @@ fun VectorModuleCard(settings: NudgeSettings) {
     var confirmRestart by remember { mutableStateOf(false) }
     var restarting by remember { mutableStateOf(false) }
     var showManualRestart by remember { mutableStateOf(false) }
+    var showVectorHelp by remember { mutableStateOf(false) }
+    val appName = remember { context.applicationInfo.loadLabel(context.packageManager).toString() }
 
     val active = heartbeat?.isFromCurrentBoot == true
     val outdated = active && heartbeat?.isOutdated == true
@@ -324,15 +327,28 @@ fun VectorModuleCard(settings: NudgeSettings) {
                 }
             }
 
-            when {
-                heartbeat == null -> HintText(
-                    "Enable Nudge in Vector (scope: System UI), then restart System UI. " +
-                        "Needed for the back-gesture pop."
-                )
-                active -> HintText(
+            if (active) {
+                HintText(
                     "Since ${formatTime(heartbeat!!.timeMillis)} · hooks: ${heartbeat!!.hooks} · ${heartbeat!!.framework}"
                 )
-                else -> HintText("Check that Nudge is enabled in Vector, then restart System UI.")
+            } else {
+                HintText(
+                    "Enable $appName in the Vector app (scope: System UI), then tap Restart System UI. " +
+                        "Needed for the back-gesture pop."
+                )
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            val result = VectorManager.open(context, frameworkSeen = heartbeat != null)
+                            if (result == VectorManager.Result.MANUAL) showVectorHelp = true
+                        }
+                    },
+                    shape = CircleShape,
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(vertical = 12.dp)
+                ) {
+                    Text("Open Vector", fontWeight = FontWeight.SemiBold)
+                }
             }
 
             if (!granted) {
@@ -379,6 +395,20 @@ fun VectorModuleCard(settings: NudgeSettings) {
     if (showLog) {
         BackGestureLogDialog(onDismiss = { showLog = false })
     }
+    if (showVectorHelp) {
+        AlertDialog(
+            onDismissRequest = { showVectorHelp = false },
+            title = { Text("Open Vector") },
+            text = {
+                Text(
+                    "$appName can't open Vector directly here. Open it from Vector's notification, or from your root " +
+                        "manager (KernelSU / Magisk → Modules → Vector → action button). Then enable $appName, check " +
+                        "that System UI is in its scope, come back and tap Restart System UI."
+                )
+            },
+            confirmButton = { TextButton(onClick = { showVectorHelp = false }) { Text("OK") } }
+        )
+    }
     if (confirmRestart) {
         AlertDialog(
             onDismissRequest = { confirmRestart = false },
@@ -408,8 +438,8 @@ fun VectorModuleCard(settings: NudgeSettings) {
             title = { Text("Restart System UI manually") },
             text = {
                 Text(
-                    "Nudge could not restart System UI (the module is not active yet and Shizuku is not available). " +
-                        "Force-stop System UI from the Vector app (Nudge module → scope list), or reboot the phone."
+                    "$appName could not restart System UI (the module is not active yet and Shizuku is not available). " +
+                        "Force-stop System UI from the Vector app ($appName module → scope list), or reboot the phone."
                 )
             },
             confirmButton = { TextButton(onClick = { showManualRestart = false }) { Text("OK") } }
