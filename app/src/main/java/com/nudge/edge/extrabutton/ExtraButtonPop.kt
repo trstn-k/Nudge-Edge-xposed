@@ -40,7 +40,9 @@ import androidx.compose.ui.unit.dp
 import com.nudge.edge.model.EdgeOrientationMapper
 import com.nudge.edge.model.EdgePopStyle
 import com.nudge.edge.model.EdgeSide
+import com.nudge.edge.model.HardwareTrigger
 import com.nudge.edge.model.NudgeSettings
+import com.nudge.edge.plus.PlusIcons
 import com.nudge.edge.model.ScreenEdge
 import com.nudge.edge.model.customAccentColor
 import com.nudge.edge.model.resolvedEdgePopColor
@@ -72,7 +74,9 @@ data class ExtraButtonConfig(
     val yFraction: Float = 0.25f,
     val widthDp: Float = 14f,
     val heightDp: Float = 72f,
-    val showIcons: Boolean = true
+    val showIcons: Boolean = true,
+    /** Icon id per press type (see PlusIcons); missing = Default, the icon of what the press changed. */
+    val triggerIcons: Map<ExtraButtonTrigger, String> = emptyMap()
 ) {
     companion object {
         const val MIN_WIDTH_DP = 6f
@@ -82,11 +86,21 @@ data class ExtraButtonConfig(
     }
 }
 
-enum class ExtraButtonIcon { DND_ON, DND_OFF, TORCH_ON, TORCH_OFF }
+enum class ExtraButtonIcon(val isOff: Boolean) {
+    DND_ON(false), DND_OFF(true), TORCH_ON(false), TORCH_OFF(true)
+}
+
+/** How the button was pressed. Same timings as Nudge's custom-button triggers (450 ms hold, 300 ms double press). */
+enum class ExtraButtonTrigger(val label: String, val prefKey: String, val hardwareTrigger: HardwareTrigger) {
+    SINGLE("Single press", "plus_icon_single", HardwareTrigger.CUSTOM_BTN_SINGLE),
+    DOUBLE("Double press", "plus_icon_double", HardwareTrigger.CUSTOM_BTN_DOUBLE),
+    LONG("Long press", "plus_icon_long", HardwareTrigger.CUSTOM_BTN_LONG)
+}
 
 data class ExtraButtonPopState(
     val visible: Boolean = false,
-    val icon: ExtraButtonIcon? = null
+    val icon: ExtraButtonIcon? = null,
+    val trigger: ExtraButtonTrigger? = null
 )
 
 /** Settings, in their own SharedPreferences so the upstream settings model stays untouched. */
@@ -105,6 +119,14 @@ object ExtraButtonStore {
     private val _previewUntil = MutableStateFlow(0L)
     val previewUntil: StateFlow<Long> = _previewUntil.asStateFlow()
 
+    /** What each press type changed last time (DND or flashlight): shown as its Default icon. */
+    private val _seenIcons = MutableStateFlow<Map<ExtraButtonTrigger, ExtraButtonIcon>>(emptyMap())
+    val seenIcons: StateFlow<Map<ExtraButtonTrigger, ExtraButtonIcon>> = _seenIcons.asStateFlow()
+
+    /** Which press type the preview shows (its icon). */
+    private val _previewTrigger = MutableStateFlow(ExtraButtonTrigger.SINGLE)
+    val previewTrigger: StateFlow<ExtraButtonTrigger> = _previewTrigger.asStateFlow()
+
     @Volatile
     private var loaded = false
 
@@ -114,6 +136,10 @@ object ExtraButtonStore {
                 if (!loaded) {
                     _config.value = read(context.applicationContext)
                     _popupHidden.value = prefs(context).getBoolean("popup_hidden", false)
+                    _seenIcons.value = ExtraButtonTrigger.entries.mapNotNull { t ->
+                        val name = prefs(context).getString("plus_seen_${t.name.lowercase()}", null)
+                        runCatching { ExtraButtonIcon.valueOf(name ?: "") }.getOrNull()?.let { t to it }
+                    }.toMap()
                     loaded = true
                 }
             }
@@ -126,14 +152,24 @@ object ExtraButtonStore {
         val next = sanitize(transform(_config.value))
         if (next == _config.value) return
         _config.value = next
-        prefs(context).edit()
+        val editor = prefs(context).edit()
             .putBoolean("enabled", next.enabled)
             .putString("side", next.side.name)
             .putFloat("y", next.yFraction)
             .putFloat("width", next.widthDp)
             .putFloat("height", next.heightDp)
             .putBoolean("icons", next.showIcons)
-            .apply()
+        for (trigger in ExtraButtonTrigger.entries) {
+            val id = next.triggerIcons[trigger]
+            if (id == null) editor.remove(trigger.prefKey) else editor.putString(trigger.prefKey, id)
+        }
+        editor.apply()
+    }
+
+    fun recordSeen(context: Context, trigger: ExtraButtonTrigger, icon: ExtraButtonIcon) {
+        if (_seenIcons.value[trigger] == icon) return
+        _seenIcons.value = _seenIcons.value + (trigger to icon)
+        prefs(context).edit().putString("plus_seen_${trigger.name.lowercase()}", icon.name).apply()
     }
 
     fun setPopupHidden(context: Context, hidden: Boolean) {
@@ -143,7 +179,8 @@ object ExtraButtonStore {
 
     internal fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun preview() {
+    fun preview(trigger: ExtraButtonTrigger? = null) {
+        if (trigger != null) _previewTrigger.value = trigger
         _previewUntil.value = SystemClock.uptimeMillis() + PREVIEW_MS
     }
 
@@ -157,7 +194,10 @@ object ExtraButtonStore {
                 yFraction = prefs.getFloat("y", defaults.yFraction),
                 widthDp = prefs.getFloat("width", defaults.widthDp),
                 heightDp = prefs.getFloat("height", defaults.heightDp),
-                showIcons = prefs.getBoolean("icons", defaults.showIcons)
+                showIcons = prefs.getBoolean("icons", defaults.showIcons),
+                triggerIcons = ExtraButtonTrigger.entries.mapNotNull { t ->
+                    prefs.getString(t.prefKey, null)?.let { t to it }
+                }.toMap()
             )
         )
     }
@@ -165,7 +205,9 @@ object ExtraButtonStore {
     private fun sanitize(c: ExtraButtonConfig) = c.copy(
         yFraction = c.yFraction.coerceIn(0f, 1f),
         widthDp = c.widthDp.coerceIn(ExtraButtonConfig.MIN_WIDTH_DP, ExtraButtonConfig.MAX_WIDTH_DP),
-        heightDp = c.heightDp.coerceIn(ExtraButtonConfig.MIN_HEIGHT_DP, ExtraButtonConfig.MAX_HEIGHT_DP)
+        heightDp = c.heightDp.coerceIn(ExtraButtonConfig.MIN_HEIGHT_DP, ExtraButtonConfig.MAX_HEIGHT_DP),
+        // Unknown ids (e.g. from a newer version) fall back to Default.
+        triggerIcons = c.triggerIcons.filterValues { PlusIcons.isKnown(it) }
     )
 }
 
@@ -184,6 +226,8 @@ object ExtraButtonPop {
     private const val MIN_ICON_AFTER_RELEASE_MS = 500L
     /** A key-up can be lost (cancelled key events); never treat the button as held longer than this. */
     private const val STUCK_PRESS_MS = 10_000L
+    private const val LONG_PRESS_MS = 450L
+    private const val DOUBLE_PRESS_MS = 300L
 
     private val _state = MutableStateFlow(ExtraButtonPopState())
     val state: StateFlow<ExtraButtonPopState> = _state.asStateFlow()
@@ -195,6 +239,9 @@ object ExtraButtonPop {
     private var cameraManager: CameraManager? = null
 
     private var pressed = false
+    private var pressDownMs = 0L
+    private var secondOfDouble = false
+    private var lastTrigger = ExtraButtonTrigger.SINGLE
     private var lastReleaseMs = 0L
     private var iconShownMs = 0L
     private var autoHideMs = 200L
@@ -272,6 +319,9 @@ object ExtraButtonPop {
         if (isDown) {
             if (pressed) return
             pressed = true
+            val now = SystemClock.uptimeMillis()
+            secondOfDouble = lastTrigger == ExtraButtonTrigger.SINGLE && now - lastReleaseMs <= DOUBLE_PRESS_MS
+            pressDownMs = now
             stuckJob?.cancel()
             stuckJob = scope?.launch {
                 delay(STUCK_PRESS_MS)
@@ -287,6 +337,7 @@ object ExtraButtonPop {
             stuckJob?.cancel()
             stuckJob = null
             lastReleaseMs = SystemClock.uptimeMillis()
+            lastTrigger = triggerAt(lastReleaseMs)
             if (!config.showIcons || _state.value.visible) scheduleHide()
         }
     }
@@ -304,8 +355,17 @@ object ExtraButtonPop {
         val now = SystemClock.uptimeMillis()
         if (!pressed && now - lastReleaseMs > ATTRIBUTION_WINDOW_MS) return
         iconShownMs = now
-        _state.value = ExtraButtonPopState(visible = true, icon = icon)
+        val trigger = if (pressed) triggerAt(now) else lastTrigger
+        appContext?.let { ExtraButtonStore.recordSeen(it, trigger, icon) }
+        _state.value = ExtraButtonPopState(visible = true, icon = icon, trigger = trigger)
         if (pressed) hideJob?.cancel() else scheduleHide()
+    }
+
+    /** Press type of the current press (while held) or the one just released, at time [now]. */
+    private fun triggerAt(now: Long): ExtraButtonTrigger = when {
+        now - pressDownMs >= LONG_PRESS_MS -> ExtraButtonTrigger.LONG
+        secondOfDouble -> ExtraButtonTrigger.DOUBLE
+        else -> ExtraButtonTrigger.SINGLE
     }
 
     private fun scheduleHide() {
@@ -382,6 +442,7 @@ fun ExtraButtonPopOverlay(settings: NudgeSettings, rotation: Int, allowed: Boole
     val config by remember { ExtraButtonStore.load(context) }.collectAsState()
     val popState by ExtraButtonPop.state.collectAsState()
     val previewUntil by ExtraButtonStore.previewUntil.collectAsState()
+    val previewTrigger by ExtraButtonStore.previewTrigger.collectAsState()
     var previewing by remember { mutableStateOf(false) }
 
     LaunchedEffect(previewUntil) {
@@ -393,7 +454,12 @@ fun ExtraButtonPopOverlay(settings: NudgeSettings, rotation: Int, allowed: Boole
         previewing = false
     }
 
-    val icon = popState.icon ?: if (previewing && config.showIcons) ExtraButtonIcon.DND_ON else null
+    val seenIcons by ExtraButtonStore.seenIcons.collectAsState()
+    val showingPreview = popState.icon == null && previewing && config.showIcons
+    val icon = popState.icon ?: if (showingPreview) seenIcons[previewTrigger] ?: ExtraButtonIcon.DND_ON else null
+    val trigger = if (showingPreview) previewTrigger else popState.trigger
+    val customIcon = trigger?.let { PlusIcons.vector(config.triggerIcons[it]) }
+    val customPainter = customIcon?.let { rememberVectorPainter(it) }
     val visible = config.enabled && allowed && (popState.visible || previewing)
     val progress = remember { Animatable(0f) }
     val iconProgress = remember { Animatable(0f) }
@@ -459,7 +525,9 @@ fun ExtraButtonPopOverlay(settings: NudgeSettings, rotation: Int, allowed: Boole
             }
         }
 
-        val painter = icon?.let { painters[it] } ?: return@Canvas
+        // A picked icon replaces the automatic one; "off" changes show it faded.
+        val painter = (customPainter ?: icon?.let { painters[it] }) ?: return@Canvas
+        val offFade = if (customPainter != null && icon?.isOff == true) 0.5f else 1f
         if (ip <= 0.01f) return@Canvas
         val iconPx = ICON_SIZE_DP.dp.toPx() * (0.6f + 0.4f * ip.coerceAtMost(1f))
         val inward = depth * 0.47f
@@ -477,7 +545,7 @@ fun ExtraButtonPopOverlay(settings: NudgeSettings, rotation: Int, allowed: Boole
             with(painter) {
                 draw(
                     size = Size(iconPx, iconPx),
-                    alpha = (ip * p).coerceIn(0f, 1f),
+                    alpha = (ip * p * offFade).coerceIn(0f, 1f),
                     colorFilter = ColorFilter.tint(iconColor)
                 )
             }

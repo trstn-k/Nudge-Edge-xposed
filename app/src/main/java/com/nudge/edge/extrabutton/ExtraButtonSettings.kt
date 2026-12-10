@@ -1,6 +1,20 @@
 package com.nudge.edge.extrabutton
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.DoNotDisturbOn
+import androidx.compose.material.icons.rounded.FlashlightOn
+import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.nudge.edge.plus.PlusIconPickerSheet
+import com.nudge.edge.plus.PlusIcons
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -49,6 +63,8 @@ fun ExtraButtonPopCard(settings: NudgeSettings, repository: SettingsRepository) 
     val privileged by PrivilegedAccess.mode.collectAsState()
     val popupHidden by ExtraButtonStore.popupHidden.collectAsState()
     var scanning by remember { mutableStateOf(false) }
+    var pickingIconFor by remember { mutableStateOf<ExtraButtonTrigger?>(null) }
+    val seenIcons by ExtraButtonStore.seenIcons.collectAsState()
 
     // Icon mode replaces the ROM's own popup; everything else keeps it. Re-tried whenever Shizuku or root comes up.
     val wantPopupHidden = config.enabled && config.showIcons
@@ -240,13 +256,55 @@ fun ExtraButtonPopCard(settings: NudgeSettings, repository: SettingsRepository) 
                         )
                     }
 
+                    AnimatedVisibility(visible = config.showIcons) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "Icon per press",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Default shows what the press changed (Do Not Disturb or flashlight). " +
+                                    "A picked icon is shown instead, faded when the press turned something off.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            for (trigger in ExtraButtonTrigger.entries) {
+                                TriggerIconRow(
+                                    trigger = trigger,
+                                    action = triggerActionLabel(trigger, settings),
+                                    iconId = config.triggerIcons[trigger],
+                                    seen = seenIcons[trigger],
+                                    onClick = { pickingIconFor = trigger }
+                                )
+                            }
+                        }
+                    }
+
                     TextButton(
-                        onClick = { ExtraButtonStore.preview() },
+                        onClick = { ExtraButtonStore.preview(ExtraButtonTrigger.SINGLE) },
                         modifier = Modifier.align(Alignment.End)
                     ) { Text("Preview") }
                 }
             }
         }
+    }
+
+    pickingIconFor?.let { trigger ->
+        PlusIconPickerSheet(
+            title = "${trigger.label} icon",
+            selectedId = config.triggerIcons[trigger],
+            defaultIcon = defaultTriggerIcon(seenIcons[trigger]),
+            defaultLabel = "Default",
+            onPick = { id ->
+                update { c ->
+                    c.copy(triggerIcons = if (id == null) c.triggerIcons - trigger else c.triggerIcons + (trigger to id))
+                }
+                ExtraButtonStore.preview(trigger)
+                pickingIconFor = null
+            },
+            onDismiss = { pickingIconFor = null }
+        )
     }
 
     if (scanning) {
@@ -273,4 +331,74 @@ internal fun customButtonDisplayLabel(source: String, keyCode: Int, scanCode: In
     if (!assigned) return null
     return label.takeIf { it.isNotBlank() }
         ?: if (keyCode != 0) "Key code $keyCode" else "Scan code $scanCode"
+}
+
+/** One press type: its icon (picked or Default), what the press does, and a tap opens the icon picker. */
+@Composable
+private fun TriggerIconRow(
+    trigger: ExtraButtonTrigger,
+    action: String,
+    iconId: String?,
+    seen: ExtraButtonIcon?,
+    onClick: () -> Unit
+) {
+    val vector = PlusIcons.vector(iconId) ?: defaultTriggerIcon(seen)
+    val iconLabel = iconId?.let { PlusIcons.label(it) } ?: when (seen) {
+        ExtraButtonIcon.DND_ON, ExtraButtonIcon.DND_OFF -> "Default (Do Not Disturb)"
+        ExtraButtonIcon.TORCH_ON, ExtraButtonIcon.TORCH_OFF -> "Default (flashlight)"
+        null -> "Default"
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            modifier = Modifier.size(40.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = vector,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = trigger.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                text = "$action · $iconLabel",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = "Change ${trigger.label.lowercase()} icon",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+/** What a press type does: a Nudge panel assigned in the Actions tab, or whatever the ROM maps to the button. */
+private fun triggerActionLabel(trigger: ExtraButtonTrigger, settings: NudgeSettings): String = when {
+    settings.enableDndToggle && settings.dndTrigger == trigger.hardwareTrigger -> "Nudge: DND / Silent panel"
+    settings.enableActionsPanel && settings.modesTrigger == trigger.hardwareTrigger -> "Nudge: Actions panel"
+    else -> "Your ROM's action"
+}
+
+/** The Default icon: what this press type changed last time, or a neutral icon before the first press. */
+internal fun defaultTriggerIcon(seen: ExtraButtonIcon?): ImageVector = when (seen) {
+    ExtraButtonIcon.DND_ON, ExtraButtonIcon.DND_OFF -> Icons.Rounded.DoNotDisturbOn
+    ExtraButtonIcon.TORCH_ON, ExtraButtonIcon.TORCH_OFF -> Icons.Rounded.FlashlightOn
+    null -> Icons.Rounded.TouchApp
 }
