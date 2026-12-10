@@ -130,6 +130,25 @@ fun MainScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
+        if (com.nudge.edge.ui.plus.PlusUi.ENABLED) { // [nudge+] Nudge+ settings UI in place of the four tabs
+            com.nudge.edge.ui.plus.PlusRoot(
+                settings = settings,
+                serviceActive = serviceActive,
+                repository = repository,
+                musicVolumeFraction = musicVolumeFraction,
+                musicMaxVolume = musicMaxVolume,
+                portraitAxisDp = portraitAxisDp,
+                landscapeAxisDp = landscapeAxisDp,
+                screenWidthDp = realScreenWidthDp,
+                screenHeightDp = realScreenHeightDp,
+                displayRotation = displayRotation,
+                livePreviewTarget = previewTarget,
+                onOpenAccessibilitySettings = onOpenAccessibilitySettings,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+            )
+        } else // [/nudge+]
         SettingsCardPane(
             selectedTab = selectedTab,
             onTabSelected = { selectedTab = it },

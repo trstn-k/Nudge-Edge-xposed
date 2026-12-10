@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Nudge+ (fork-only): merged over src/main/AndroidManifest.xml. Vector/LSPosed show the application description
-     as the module description. -->
+     as the module description. enableOnBackInvokedCallback turns on predictive back (the settings pages animate while
+     you swipe back); upstream has no onBackPressed overrides that this would break. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:description="@string/plus_module_description" />
+    <application
+        android:description="@string/plus_module_description"
+        android:enableOnBackInvokedCallback="true" />
 </manifest>

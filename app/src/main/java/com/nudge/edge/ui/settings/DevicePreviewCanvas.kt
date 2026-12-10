@@ -153,8 +153,10 @@ fun DevicePreviewCanvas(
     realScreenHeightDp: Float,
     displayRotation: Int,
     onPreviewTap: (PreviewTarget) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier, // [nudge+]
+    plusColors: com.nudge.edge.ui.plus.PlusPreviewColors? = null // [nudge+] custom colors (Nudge+ preview pane)
 ) {
+    val plusC = plusColors ?: com.nudge.edge.ui.plus.PlusPreviewColors.STOCK // [nudge+] custom colors
     val deviceAspect = (realScreenWidthDp / realScreenHeightDp).coerceIn(0.42f, 2.35f)
     val screenTopColor = MaterialTheme.colorScheme.surfaceContainerHighest
     val screenBottomColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
@@ -313,10 +315,11 @@ fun DevicePreviewCanvas(
                                 secondProtrusionPx = popProtrusionPx,
                                 screenEdge = popScreenEdge
                             )
-                            drawPath(path = popPath, color = Color.Black)
+                            drawPath(path = popPath, color = plusC.pop) // [nudge+] custom colors
                         } else {
                             drawPreviewPop(
                                 popPath = popPath,
+                                popColor = plusC.pop, // [nudge+] custom colors
                                 canvasWidth = size.width,
                                 canvasHeight = size.height,
                                 centerPx = upCenterPx,
@@ -332,6 +335,7 @@ fun DevicePreviewCanvas(
                             )
                             drawPreviewPop(
                                 popPath = popPath,
+                                popColor = plusC.pop, // [nudge+] custom colors
                                 canvasWidth = size.width,
                                 canvasHeight = size.height,
                                 centerPx = downCenterPx,
@@ -350,6 +354,7 @@ fun DevicePreviewCanvas(
                         if (settings.enablePowerButtonPop) {
                             drawPreviewPop(
                                 popPath = popPath,
+                                popColor = plusC.pop, // [nudge+] custom colors
                                 canvasWidth = size.width,
                                 canvasHeight = size.height,
                                 centerPx = powerCenterPx,
@@ -413,7 +418,7 @@ fun DevicePreviewCanvas(
                                         innerPadPx = innerPad,
                                         filletTailPx = filletTail
                                     )
-                                    drawPath(path = hudPath, color = Color.Black.copy(alpha = notchAlpha))
+                                    drawPath(path = hudPath, color = plusC.housing.copy(alpha = plusC.housing.alpha * notchAlpha)) // [nudge+] custom colors
                                 }
                             }
 
@@ -430,13 +435,13 @@ fun DevicePreviewCanvas(
                                     cornerRadius = CornerRadius(pillCornerR, pillCornerR)
                                 )
                             )
-                            drawPath(path = pillPath, color = Color(0xFF2C2C2E))
+                            drawPath(path = pillPath, color = plusC.track) // [nudge+] custom colors
 
                             val fillTop = (pillBottom - pillSpan * musicVolumeFraction).coerceIn(pillTop, pillBottom)
                             clipPath(pillPath) {
                                 if (musicVolumeFraction > 0.01f) {
                                     drawRect(
-                                        color = Color.White,
+                                        color = plusC.fill, // [nudge+] custom colors
                                         topLeft = Offset(pillLeft, fillTop),
                                         size = Size(pillW, pillBottom - fillTop)
                                     )
@@ -448,10 +453,10 @@ fun DevicePreviewCanvas(
                                         drawSpeakerGlyph(
                                             center = glyphCenter,
                                             glyphSize = glyphSize,
-                                            color = Color.White,
+                                            color = plusC.icon, // [nudge+] custom colors
                                             volumeFraction = musicVolumeFraction,
                                             pathBuffer = speakerPath,
-                                            cutoutColor = Color(0xFF2C2C2E)
+                                            cutoutColor = plusC.track // [nudge+] custom colors
                                         )
                                     }
                                 }
@@ -460,10 +465,10 @@ fun DevicePreviewCanvas(
                                         drawSpeakerGlyph(
                                             center = glyphCenter,
                                             glyphSize = glyphSize,
-                                            color = Color(0xFF6E6E73),
+                                            color = plusC.iconOnFill, // [nudge+] custom colors
                                             volumeFraction = musicVolumeFraction,
                                             pathBuffer = speakerPath,
-                                            cutoutColor = Color.White
+                                            cutoutColor = plusC.fill // [nudge+] custom colors
                                         )
                                     }
                                 }
@@ -488,7 +493,7 @@ fun DevicePreviewCanvas(
                                         innerPadPx = innerPad,
                                         filletTailPx = filletTail
                                     )
-                                    drawPath(path = hudPath, color = Color.Black.copy(alpha = notchAlpha))
+                                    drawPath(path = hudPath, color = plusC.housing.copy(alpha = plusC.housing.alpha * notchAlpha)) // [nudge+] custom colors
                                 }
                             }
 
@@ -505,13 +510,13 @@ fun DevicePreviewCanvas(
                                     cornerRadius = CornerRadius(pillCornerR, pillCornerR)
                                 )
                             )
-                            drawPath(path = pillPath, color = Color(0xFF2C2C2E))
+                            drawPath(path = pillPath, color = plusC.track) // [nudge+] custom colors
 
                             val fillRight = (pillLeft + pillSpan * musicVolumeFraction).coerceIn(pillLeft, pillRight)
                             clipPath(pillPath) {
                                 if (musicVolumeFraction > 0.01f) {
                                     drawRect(
-                                        color = Color.White,
+                                        color = plusC.fill, // [nudge+] custom colors
                                         topLeft = Offset(pillLeft, pillTop),
                                         size = Size(fillRight - pillLeft, pillW)
                                     )
@@ -523,10 +528,10 @@ fun DevicePreviewCanvas(
                                         drawSpeakerGlyph(
                                             center = glyphCenter,
                                             glyphSize = glyphSize,
-                                            color = Color(0xFF6E6E73),
+                                            color = plusC.iconOnFill, // [nudge+] custom colors
                                             volumeFraction = musicVolumeFraction,
                                             pathBuffer = speakerPath,
-                                            cutoutColor = Color.White
+                                            cutoutColor = plusC.fill // [nudge+] custom colors
                                         )
                                     }
                                 }
@@ -535,10 +540,10 @@ fun DevicePreviewCanvas(
                                         drawSpeakerGlyph(
                                             center = glyphCenter,
                                             glyphSize = glyphSize,
-                                            color = Color.White,
+                                            color = plusC.icon, // [nudge+] custom colors
                                             volumeFraction = musicVolumeFraction,
                                             pathBuffer = speakerPath,
-                                            cutoutColor = Color(0xFF2C2C2E)
+                                            cutoutColor = plusC.track // [nudge+] custom colors
                                         )
                                     }
                                 }
@@ -658,7 +663,7 @@ fun DevicePreviewCanvas(
             verticalAlignment = Alignment.CenterVertically
         ) {
             PreviewLegendDot(
-                color = Color.Black,
+                color = plusC.pop, // [nudge+] custom colors
                 label = if (popAllowed) "Volume Pops" else "Pops Off",
                 onClick = { if (popAllowed) onPreviewTap(PreviewTarget.POP_BOTH) }
             )
@@ -684,6 +689,7 @@ fun DevicePreviewCanvas(
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPreviewPop(
     popPath: Path,
+    popColor: Color = Color.Black, // [nudge+] custom colors
     canvasWidth: Float,
     canvasHeight: Float,
     centerPx: Float,
@@ -707,7 +713,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPreviewPop(
                     protrusionPx = protrusionPx,
                     screenEdge = screenEdge
                 )
-                drawPath(path = popPath, color = Color.Black)
+                drawPath(path = popPath, color = popColor) // [nudge+] custom colors
             }
         }
 
@@ -722,7 +728,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPreviewPop(
                     protrusionPx = protrusionPx,
                     screenEdge = screenEdge
                 )
-                drawPath(path = popPath, color = Color.Black)
+                drawPath(path = popPath, color = popColor) // [nudge+] custom colors
             }
         }
     }

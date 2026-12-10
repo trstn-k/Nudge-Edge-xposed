@@ -184,14 +184,16 @@ fun openEmailClient(context: Context, email: String) {
 fun PopSetupTab(
     settings: NudgeSettings,
     portraitAxisDp: Float,
-    repository: SettingsRepository
+    repository: SettingsRepository, // [nudge+]
+    plusParts: Set<com.nudge.edge.ui.plus.PlusPart>? = null // [nudge+] Nudge+ UI draws parts of this
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = if (plusParts == null) 16.dp else 0.dp, vertical = if (plusParts == null) 12.dp else 0.dp), // [nudge+] the Nudge+ page has its own padding
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (plusParts == null) { // [nudge+] Nudge+ page: banner instead
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
@@ -224,27 +226,33 @@ fun PopSetupTab(
                 )
             }
         }
+        } // [/nudge+]
 
+        if (com.nudge.edge.ui.plus.PlusPart.POP_EDGE_SIDE.shownIn(plusParts)) { // [nudge+]
         EdgeSideSelectorCard(
             title = "Portrait Edge Side",
             subtitle = "Matches your hardware button side",
             selectedSide = settings.popEdgeSide,
             onSideSelected = repository::setPopEdgeSide
         )
+        } // [/nudge+]
 
+        if (com.nudge.edge.ui.plus.PlusPart.POP_STYLE.shownIn(plusParts)) { // [nudge+]
         EdgePopStyleSelectorCard(
             settings = settings,
             repository = repository
         )
+        } // [/nudge+]
 
-        // [nudge+] fork cards: back gesture, brightness swipe, extra button
+        if (plusParts == null) { // [nudge+] fork cards: back gesture, brightness swipe, extra button (own pages in the Nudge+ UI)
         com.nudge.edge.xposed.BackGestureToggleCard(settings = settings)
 
         com.nudge.edge.xposed.BrightnessSwipeCard(settings = settings)
 
         com.nudge.edge.extrabutton.ExtraButtonPopCard(settings = settings, repository = repository)
-        // [/nudge+]
+        } // [/nudge+]
 
+        if (com.nudge.edge.ui.plus.PlusPart.anyShownIn(plusParts, com.nudge.edge.ui.plus.PlusPart.POP_TIMEOUT, com.nudge.edge.ui.plus.PlusPart.POP_VOLUME)) { // [nudge+]
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
@@ -254,6 +262,7 @@ fun PopSetupTab(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                if (com.nudge.edge.ui.plus.PlusPart.POP_TIMEOUT.shownIn(plusParts)) { // [nudge+]
                 InlineStepperSlider(
                     title = "Edge Pop Timeout",
                     valueLabel = formatTimeoutLabel(settings.popAutoHideMs),
@@ -275,9 +284,11 @@ fun PopSetupTab(
                         )
                     }
                 )
+                } // [/nudge+]
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                if (plusParts == null) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)) // [nudge+] only in the original layout
 
+                if (com.nudge.edge.ui.plus.PlusPart.POP_VOLUME.shownIn(plusParts)) { // [nudge+]
                 InlineStepperSlider(
                     title = "Volume Up Y-Axis",
                     valueLabel = formatYAxisLabel(settings.volumeUpYFraction, portraitAxisDp),
@@ -349,19 +360,25 @@ fun PopSetupTab(
                     onStepDown = { repository.setPopHeightDp(settings.popHeightDp - 1f) },
                     onStepUp = { repository.setPopHeightDp(settings.popHeightDp + 1f) }
                 )
+                } // [/nudge+]
             }
         }
+        } // [/nudge+]
 
+        if (com.nudge.edge.ui.plus.PlusPart.POP_POWER.shownIn(plusParts)) { // [nudge+]
         PowerButtonPopCard(
             settings = settings,
             portraitAxisDp = portraitAxisDp,
             repository = repository
         )
+        } // [/nudge+]
 
+        if (com.nudge.edge.ui.plus.PlusPart.POP_LANDSCAPE.shownIn(plusParts)) { // [nudge+]
         OrientationSettingsCard(
             settings = settings,
             repository = repository
         )
+        } // [/nudge+]
     }
 }
 
@@ -585,14 +602,16 @@ fun SliderHudTab(
     portraitAxisDp: Float,
     landscapeAxisDp: Float,
     musicMaxVolume: Int,
-    repository: SettingsRepository
+    repository: SettingsRepository, // [nudge+]
+    plusParts: Set<com.nudge.edge.ui.plus.PlusPart>? = null // [nudge+] Nudge+ UI draws parts of this
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = if (plusParts == null) 16.dp else 0.dp, vertical = if (plusParts == null) 12.dp else 0.dp), // [nudge+] the Nudge+ page has its own padding
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (plusParts == null) { // [nudge+] Nudge+ page: banner instead
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
@@ -622,7 +641,9 @@ fun SliderHudTab(
                 )
             }
         }
+        } // [/nudge+]
 
+        if (com.nudge.edge.ui.plus.PlusPart.HUD_WHEN_OFF.shownIn(plusParts)) { // [nudge+]
         AnimatedVisibility(
             visible = !settings.enableVolumeSliderHud,
             enter = fadeIn() + expandVertically(),
@@ -660,6 +681,7 @@ fun SliderHudTab(
                 }
             }
         }
+        } // [/nudge+]
 
         AnimatedVisibility(
             visible = settings.enableVolumeSliderHud,
@@ -667,6 +689,7 @@ fun SliderHudTab(
             exit = fadeOut() + shrinkVertically()
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (com.nudge.edge.ui.plus.PlusPart.anyShownIn(plusParts, com.nudge.edge.ui.plus.PlusPart.HUD_EDGE_SIDE, com.nudge.edge.ui.plus.PlusPart.HUD_STYLE, com.nudge.edge.ui.plus.PlusPart.HUD_THIN, com.nudge.edge.ui.plus.PlusPart.HUD_SHOW_DELAY, com.nudge.edge.ui.plus.PlusPart.HUD_COUNTER, com.nudge.edge.ui.plus.PlusPart.HUD_PER_APP)) { // [nudge+]
                 Surface(
                     shape = RoundedCornerShape(22.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,
@@ -676,6 +699,7 @@ fun SliderHudTab(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        if (com.nudge.edge.ui.plus.PlusPart.HUD_EDGE_SIDE.shownIn(plusParts)) { // [nudge+]
                         Column(modifier = Modifier.fillMaxWidth()) {
                             Text(
                                 text = "HUD Edge Side",
@@ -693,9 +717,11 @@ fun SliderHudTab(
                                 repository.setHudSideSynced(false)
                             }
                         )
+                        } // [/nudge+]
 
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        if (plusParts == null) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)) // [nudge+] only in the original layout
 
+                        if (com.nudge.edge.ui.plus.PlusPart.HUD_STYLE.shownIn(plusParts)) { // [nudge+]
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -749,9 +775,11 @@ fun SliderHudTab(
                                 }
                             }
                         }
+                        } // [/nudge+]
 
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        if (plusParts == null) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)) // [nudge+] only in the original layout
 
+                        if (com.nudge.edge.ui.plus.PlusPart.HUD_THIN.shownIn(plusParts)) { // [nudge+]
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -822,9 +850,11 @@ fun SliderHudTab(
                                 )
                             }
                         }
+                        } // [/nudge+]
 
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        if (plusParts == null) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)) // [nudge+] only in the original layout
 
+                        if (com.nudge.edge.ui.plus.PlusPart.HUD_SHOW_DELAY.shownIn(plusParts)) { // [nudge+]
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -887,9 +917,11 @@ fun SliderHudTab(
                                 }
                             }
                         }
+                        } // [/nudge+]
 
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        if (plusParts == null) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)) // [nudge+] only in the original layout
 
+                        if (com.nudge.edge.ui.plus.PlusPart.HUD_COUNTER.shownIn(plusParts)) { // [nudge+]
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -916,9 +948,11 @@ fun SliderHudTab(
                                 onCheckedChange = repository::setShowVolumeCounter
                             )
                         }
+                        } // [/nudge+]
 
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        if (plusParts == null) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)) // [nudge+] only in the original layout
 
+                        if (com.nudge.edge.ui.plus.PlusPart.HUD_PER_APP.shownIn(plusParts)) { // [nudge+]
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1031,9 +1065,12 @@ fun SliderHudTab(
                                 }
                             }
                         }
+                        } // [/nudge+]
                     }
                 }
+                } // [/nudge+]
 
+                if (com.nudge.edge.ui.plus.PlusPart.anyShownIn(plusParts, com.nudge.edge.ui.plus.PlusPart.HUD_AUTO_HIDE, com.nudge.edge.ui.plus.PlusPart.HUD_POSITION, com.nudge.edge.ui.plus.PlusPart.HUD_SIZE)) { // [nudge+]
                 Surface(
                     shape = RoundedCornerShape(22.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,
@@ -1043,6 +1080,7 @@ fun SliderHudTab(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
+                        if (com.nudge.edge.ui.plus.PlusPart.HUD_AUTO_HIDE.shownIn(plusParts)) { // [nudge+]
                         InlineStepperSlider(
                             title = "Auto-Hide Timeout",
                             valueLabel = formatTimeoutLabel(settings.hudAutoHideMs),
@@ -1064,9 +1102,11 @@ fun SliderHudTab(
                                 )
                             }
                         )
+                        } // [/nudge+]
 
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        if (plusParts == null) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)) // [nudge+] only in the original layout
 
+                        if (com.nudge.edge.ui.plus.PlusPart.HUD_POSITION.shownIn(plusParts)) { // [nudge+]
                         InlineStepperSlider(
                             title = "Edge Inset",
                             valueLabel = "${settings.hudEdgeInsetDp.roundToInt()} dp",
@@ -1102,7 +1142,9 @@ fun SliderHudTab(
                                 )
                             }
                         )
+                        } // [/nudge+]
 
+                        if (com.nudge.edge.ui.plus.PlusPart.HUD_SIZE.shownIn(plusParts)) { // [nudge+]
                         InlineStepperSlider(
                             title = "HUD Height",
                             valueLabel = "${settings.hudHeightDp.roundToInt()} dp",
@@ -1186,17 +1228,21 @@ fun SliderHudTab(
                                 modifier = Modifier.padding(start = 4.dp, top = 2.dp)
                             )
                         }
+                        } // [/nudge+]
                     }
                 }
+                } // [/nudge+]
 
+                if (com.nudge.edge.ui.plus.PlusPart.HUD_TRIGGER_MODE.shownIn(plusParts)) { // [nudge+]
                 TriggerModeSelectorCard(
                     selectedMode = settings.hudTriggerMode,
                     onModeSelected = repository::setHudTriggerMode
                 )
+                } // [/nudge+]
             }
         }
 
-        // [nudge+] fork cards: colors, back-gesture shape
+        if (plusParts == null) { // [nudge+] fork cards: colors, back-gesture shape (Appearance / Back Gesture pages in the Nudge+ UI)
         ColorsCard(
             settings = settings,
             repository = repository,
@@ -1204,8 +1250,9 @@ fun SliderHudTab(
         )
 
         com.nudge.edge.xposed.BackGestureShapeCard(settings = settings)
-        // [/nudge+]
+        } // [/nudge+]
 
+        if (com.nudge.edge.ui.plus.PlusPart.HUD_LANDSCAPE.shownIn(plusParts)) { // [nudge+]
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
@@ -1388,11 +1435,13 @@ fun SliderHudTab(
                 }
             }
         }
+        } // [/nudge+]
 
         var localX by remember(settings.audioMixerXPercent) { mutableFloatStateOf(settings.audioMixerXPercent) }
         var localY by remember(settings.audioMixerYPercent) { mutableFloatStateOf(settings.audioMixerYPercent) }
         var localScale by remember(settings.audioMixerScalePercent) { mutableFloatStateOf(settings.audioMixerScalePercent.toFloat()) }
 
+        if (com.nudge.edge.ui.plus.PlusPart.anyShownIn(plusParts, com.nudge.edge.ui.plus.PlusPart.MIXER_LAYOUT, com.nudge.edge.ui.plus.PlusPart.MIXER_CALL)) { // [nudge+]
         AnimatedVisibility(visible = settings.enableVolumeSliderHud) {
             Surface(
                 shape = RoundedCornerShape(22.dp),
@@ -1403,6 +1452,7 @@ fun SliderHudTab(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+                if (plusParts == null) { // [nudge+] Nudge+ page title instead
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -1432,9 +1482,11 @@ fun SliderHudTab(
                         )
                     }
                 }
+                } // [/nudge+]
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                if (plusParts == null) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)) // [nudge+] only in the original layout
 
+                if (com.nudge.edge.ui.plus.PlusPart.MIXER_LAYOUT.shownIn(plusParts)) { // [nudge+]
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1581,7 +1633,9 @@ fun SliderHudTab(
                         LivePreviewController.onSliderRelease(2500L)
                     }
                 )
+                } // [/nudge+]
 
+                if (com.nudge.edge.ui.plus.PlusPart.MIXER_CALL.shownIn(plusParts)) { // [nudge+]
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1607,9 +1661,11 @@ fun SliderHudTab(
                         }
                     )
                 }
+                } // [/nudge+]
             }
         }
     }
+        } // [/nudge+]
     }
 }
 
@@ -1619,7 +1675,8 @@ fun SystemTab(
     portraitAxisDp: Float = 0f,
     serviceActive: Boolean,
     repository: SettingsRepository,
-    onOpenAccessibilitySettings: () -> Unit
+    onOpenAccessibilitySettings: () -> Unit, // [nudge+]
+    plusParts: Set<com.nudge.edge.ui.plus.PlusPart>? = null // [nudge+] Nudge+ UI draws parts of this
 ) {
     val context = LocalContext.current
     LaunchedEffect(Unit) {
@@ -1654,9 +1711,10 @@ fun SystemTab(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = if (plusParts == null) 16.dp else 0.dp, vertical = if (plusParts == null) 12.dp else 0.dp), // [nudge+] the Nudge+ page has its own padding
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (com.nudge.edge.ui.plus.PlusPart.SYS_UPDATES.shownIn(plusParts)) { // [nudge+]
         if (BuildConfig.ENABLE_UPDATER) {
             val updateManager = remember {
                 GitHubUpdateManager.getInstance(context, repository, coroutineScope)
@@ -1890,6 +1948,7 @@ fun SystemTab(
                 }
             }
         }
+        } // [/nudge+]
 
         var isCloakDialogOpen by remember { mutableStateOf(false) }
         val shizukuState by ShizukuManager.shizukuState.collectAsState()
@@ -1904,6 +1963,7 @@ fun SystemTab(
             )
         }
 
+        if (com.nudge.edge.ui.plus.PlusPart.SYS_REQUIRED.shownIn(plusParts)) { // [nudge+]
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
@@ -2126,7 +2186,9 @@ fun SystemTab(
                 }
             }
         }
+        } // [/nudge+]
 
+        if (com.nudge.edge.ui.plus.PlusPart.SYS_PRIVILEGED.shownIn(plusParts)) { // [nudge+]
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
@@ -2233,6 +2295,7 @@ fun SystemTab(
                         }
                     }
 
+                    if (plusParts == null) { // [nudge+] Cloaked Apps: own page in the Nudge+ UI
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
                     Row(
@@ -2263,6 +2326,7 @@ fun SystemTab(
                             Text("Manage")
                         }
                     }
+                    } // [/nudge+]
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
@@ -2318,9 +2382,11 @@ fun SystemTab(
                 }
             }
         }
+        } // [/nudge+]
 
-        com.nudge.edge.xposed.VectorModuleCard(settings = settings) // [nudge+] fork card: Vector module
+        if (plusParts == null) com.nudge.edge.xposed.VectorModuleCard(settings = settings) // [nudge+] fork card: Vector module (own page in the Nudge+ UI)
 
+        if (com.nudge.edge.ui.plus.PlusPart.SYS_HAPTICS.shownIn(plusParts)) { // [nudge+]
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
@@ -2371,6 +2437,7 @@ fun SystemTab(
                     )
                 }
 
+                if (plusParts == null) { // [nudge+] per-feature haptics: on the feature pages in the Nudge+ UI
                 AnimatedVisibility(
                     visible = settings.hapticsEnabled,
                     enter = fadeIn() + expandVertically(),
@@ -2489,9 +2556,12 @@ fun SystemTab(
                         }
                     }
                 }
+                } // [/nudge+]
             }
         }
+        } // [/nudge+]
 
+        if (com.nudge.edge.ui.plus.PlusPart.SYS_LIGHT_MODE.shownIn(plusParts)) { // [nudge+]
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
@@ -2549,14 +2619,16 @@ fun SystemTab(
                 )
             }
         }
+        } // [/nudge+]
 
         // [nudge+] follow system theme + fork notice before external links
-        FollowSystemThemeCard(settings = settings, repository = repository)
+        if (plusParts == null) FollowSystemThemeCard(settings = settings, repository = repository)
 
         val forkLinks = rememberForkLinkGate()
         ForkLinkDialog(forkLinks)
         // [/nudge+]
 
+        if (com.nudge.edge.ui.plus.PlusPart.SYS_ABOUT.shownIn(plusParts)) { // [nudge+]
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
@@ -2613,10 +2685,8 @@ fun SystemTab(
                 ) {
                     Button(
                         onClick = {
-                            // [nudge+] fork notice before external links
-                            forkLinks.open {
-                                openUrlInDefaultBrowser(context, "https://github.com/DarkAspect1/Nudge-Edge/issues")
-                            }
+                            // [nudge+] Nudge+ bugs belong in the fork: its issue form, without the fork notice
+                            openUrlInDefaultBrowser(context, com.nudge.edge.ui.plus.PlusLinks.ISSUES_URL)
                             // [/nudge+]
                         },
                         modifier = Modifier.weight(1.35f),
@@ -2694,6 +2764,7 @@ fun SystemTab(
                 }
             }
         }
+        } // [/nudge+]
     }
 }
 

@@ -220,10 +220,11 @@ fun ActionsTab(
 }
 
 @Composable
-private fun ModesPermissionsHeader(
+internal fun ModesPermissionsHeader( // [nudge+] used by the Nudge+ UI
     context: Context,
     settings: NudgeSettings,
-    repository: SettingsRepository
+    repository: SettingsRepository, // [nudge+]
+    plusParts: Set<com.nudge.edge.ui.plus.PlusPart>? = null // [nudge+] Nudge+ UI draws parts of this
 ) {
     val notifManager = remember(context) {
         context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -316,6 +317,7 @@ private fun ModesPermissionsHeader(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (plusParts == null) { // [nudge+] Nudge+ page title instead
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -331,9 +333,11 @@ private fun ModesPermissionsHeader(
                 fontWeight = FontWeight.Bold
             )
         }
+        } // [/nudge+]
 
         val shizukuStatusForDnd by ShizukuManager.status.collectAsState()
         val privilegedMode by com.nudge.edge.plus.PrivilegedAccess.mode.collectAsState() // [nudge+] Shizuku or root
+        if (com.nudge.edge.ui.plus.PlusPart.PERM_DND.shownIn(plusParts)) { // [nudge+]
         PermissionItemCard(
             title = "Do Not Disturb Access",
             isGranted = hasDndPermission,
@@ -410,7 +414,9 @@ private fun ModesPermissionsHeader(
                 }
             }
         )
+        } // [/nudge+]
 
+        if (com.nudge.edge.ui.plus.PlusPart.PERM_NOTIF.shownIn(plusParts)) { // [nudge+]
         PermissionItemCard(
             title = "Notification Bridge",
             isGranted = hasPostNotifPermission,
@@ -440,7 +446,9 @@ private fun ModesPermissionsHeader(
                 }
             }
         )
+        } // [/nudge+]
 
+        if (com.nudge.edge.ui.plus.PlusPart.PERM_POWER.shownIn(plusParts)) { // [nudge+]
         PermissionItemCard(
             title = "Hold Power Button Trigger",
             isGranted = isAssistantConfigured,
@@ -508,6 +516,7 @@ private fun ModesPermissionsHeader(
                 }
             }
         )
+        } // [/nudge+]
 
 
     }
@@ -619,9 +628,10 @@ private fun PermissionItemCard(
 }
 
 @Composable
-private fun DndPanelCard(
+internal fun DndPanelCard( // [nudge+] used by the Nudge+ UI
     settings: NudgeSettings,
-    repository: SettingsRepository
+    repository: SettingsRepository, // [nudge+]
+    plusParts: Set<com.nudge.edge.ui.plus.PlusPart>? = null // [nudge+] Nudge+ UI draws parts of this
 ) {
     var isScanningCustomButton by remember { mutableStateOf(false) }
 
@@ -634,6 +644,7 @@ private fun DndPanelCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            if (plusParts == null) { // [nudge+] Nudge+ page: banner instead
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -656,6 +667,7 @@ private fun DndPanelCard(
                     onCheckedChange = repository::setEnableDndToggle
                 )
             }
+            } // [/nudge+]
 
             AnimatedVisibility(
                 visible = settings.enableDndToggle,
@@ -664,6 +676,7 @@ private fun DndPanelCard(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
 
+                    if (com.nudge.edge.ui.plus.PlusPart.DND_MODE.shownIn(plusParts)) { // [nudge+]
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             text = "Toggle Mode Type",
@@ -776,7 +789,9 @@ private fun DndPanelCard(
                             }
                         }
                     }
+                    } // [/nudge+]
 
+                    if (com.nudge.edge.ui.plus.PlusPart.DND_TRIGGER.shownIn(plusParts)) { // [nudge+]
                     HardwareTriggerSelector(
                         title = "Hardware Trigger Button",
                         selectedTrigger = settings.dndTrigger,
@@ -786,11 +801,13 @@ private fun DndPanelCard(
                                 trigger == HardwareTrigger.CUSTOM_BTN_DOUBLE ||
                                 trigger == HardwareTrigger.CUSTOM_BTN_LONG
                             ) {
-                                isScanningCustomButton = true
+                                if (plusParts == null) isScanningCustomButton = true // [nudge+] Nudge+: the button is set up in Settings → Hardware buttons
                             }
                         }
                     )
+                    } // [/nudge+]
 
+                    if (plusParts == null) { // [nudge+] Nudge+: Settings → Hardware buttons
                     if (settings.dndTrigger == HardwareTrigger.BOTH_VOLUME_SHORT) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             SliderRow(
@@ -832,7 +849,9 @@ private fun DndPanelCard(
                             )
                         }
                     }
+                    } // [/nudge+]
 
+                    if (com.nudge.edge.ui.plus.PlusPart.DND_TRIGGER.shownIn(plusParts)) { // [nudge+]
                     if (settings.dndTrigger == HardwareTrigger.DOUBLE_TAP_VOL_UP || settings.dndTrigger == HardwareTrigger.DOUBLE_TAP_VOL_DOWN) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             SliderRow(
@@ -874,7 +893,9 @@ private fun DndPanelCard(
                             )
                         }
                     }
+                    } // [/nudge+]
 
+                    if (com.nudge.edge.ui.plus.PlusPart.DND_TIMEOUT.shownIn(plusParts)) { // [nudge+]
                     SliderRow(
                         title = "Panel Timeout",
                         valueLabel = "${settings.dndTimeoutMs} ms",
@@ -905,7 +926,9 @@ private fun DndPanelCard(
                             repository.requestLivePreview(PreviewTarget.DND_PANEL, durationMs = 800L)
                         }
                     )
+                    } // [/nudge+]
 
+                    if (com.nudge.edge.ui.plus.PlusPart.DND_POSITION.shownIn(plusParts)) { // [nudge+]
                     SideSelectorRow(
                         title = "Portrait Side",
                         selectedEdge = settings.dndPortraitEdge,
@@ -955,7 +978,9 @@ private fun DndPanelCard(
                             repository.requestLivePreview(PreviewTarget.DND_PANEL, durationMs = 800L)
                         }
                     )
+                    } // [/nudge+]
 
+                    if (com.nudge.edge.ui.plus.PlusPart.DND_LANDSCAPE.shownIn(plusParts)) { // [nudge+]
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1023,7 +1048,9 @@ private fun DndPanelCard(
                             }
                         )
                     }
+                    } // [/nudge+]
 
+                    if (com.nudge.edge.ui.plus.PlusPart.DND_SIZE.shownIn(plusParts)) { // [nudge+]
                     SliderRow(
                         title = "Pill Width",
                         valueLabel = "${settings.dndThicknessDp.roundToInt()} dp",
@@ -1137,7 +1164,9 @@ private fun DndPanelCard(
                             repository.requestLivePreview(PreviewTarget.DND_PANEL, durationMs = 800L)
                         }
                     )
+                    } // [/nudge+]
 
+                    if (com.nudge.edge.ui.plus.PlusPart.DND_LABELS.shownIn(plusParts)) { // [nudge+]
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1153,6 +1182,7 @@ private fun DndPanelCard(
                             onCheckedChange = repository::setShowDndLabel
                         )
                     }
+                    } // [/nudge+]
                 }
             }
         }
@@ -1171,14 +1201,15 @@ private fun DndPanelCard(
 }
 
 @Composable
-private fun ActionsPanelCard(
+internal fun ActionsPanelCard( // [nudge+] used by the Nudge+ UI
     settings: NudgeSettings,
     repository: SettingsRepository,
     onAddMode: () -> Unit,
     onEditMode: (CustomMode) -> Unit,
     onDeleteMode: (CustomMode) -> Unit,
     onMoveUp: (Int) -> Unit,
-    onMoveDown: (Int) -> Unit
+    onMoveDown: (Int) -> Unit, // [nudge+]
+    plusParts: Set<com.nudge.edge.ui.plus.PlusPart>? = null // [nudge+] Nudge+ UI draws parts of this
 ) {
     var isScanningCustomButton by remember { mutableStateOf(false) }
 
@@ -1191,6 +1222,7 @@ private fun ActionsPanelCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            if (plusParts == null) { // [nudge+] Nudge+ page title instead
             Column {
                 Text(
                     text = "Modes/Actions Panel",
@@ -1203,9 +1235,13 @@ private fun ActionsPanelCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            } // [/nudge+]
 
+            if (com.nudge.edge.ui.plus.PlusPart.ACTIONS_HOWTO.shownIn(plusParts)) { // [nudge+]
             HowToUseActionsCard()
+            } // [/nudge+]
 
+            if (plusParts == null) { // [nudge+] Nudge+ page: banner instead
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1221,6 +1257,7 @@ private fun ActionsPanelCard(
                     onCheckedChange = repository::setEnableActionsPanel
                 )
             }
+            } // [/nudge+]
 
             AnimatedVisibility(
                 visible = settings.enableActionsPanel,
@@ -1229,6 +1266,7 @@ private fun ActionsPanelCard(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
 
+                    if (com.nudge.edge.ui.plus.PlusPart.ACTIONS_TRIGGER.shownIn(plusParts)) { // [nudge+]
                     HardwareTriggerSelector(
                         title = "Hardware Trigger Button",
                         selectedTrigger = settings.modesTrigger,
@@ -1238,11 +1276,13 @@ private fun ActionsPanelCard(
                                 trigger == HardwareTrigger.CUSTOM_BTN_DOUBLE ||
                                 trigger == HardwareTrigger.CUSTOM_BTN_LONG
                             ) {
-                                isScanningCustomButton = true
+                                if (plusParts == null) isScanningCustomButton = true // [nudge+] Nudge+: the button is set up in Settings → Hardware buttons
                             }
                         }
                     )
+                    } // [/nudge+]
 
+                    if (plusParts == null) { // [nudge+] Nudge+: Settings → Hardware buttons
                     if (settings.modesTrigger == HardwareTrigger.BOTH_VOLUME_SHORT) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             SliderRow(
@@ -1284,7 +1324,9 @@ private fun ActionsPanelCard(
                             )
                         }
                     }
+                    } // [/nudge+]
 
+                    if (com.nudge.edge.ui.plus.PlusPart.ACTIONS_TRIGGER.shownIn(plusParts)) { // [nudge+]
                     if (settings.modesTrigger == HardwareTrigger.DOUBLE_TAP_VOL_UP || settings.modesTrigger == HardwareTrigger.DOUBLE_TAP_VOL_DOWN) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             SliderRow(
@@ -1326,7 +1368,9 @@ private fun ActionsPanelCard(
                             )
                         }
                     }
+                    } // [/nudge+]
 
+                    if (com.nudge.edge.ui.plus.PlusPart.ACTIONS_TIMEOUT.shownIn(plusParts)) { // [nudge+]
                     SliderRow(
                         title = "Actions Timeout",
                         valueLabel = "${settings.modesTimeoutMs} ms",
@@ -1357,7 +1401,9 @@ private fun ActionsPanelCard(
                             repository.requestLivePreview(PreviewTarget.ACTIONS_PANEL, durationMs = 800L)
                         }
                     )
+                    } // [/nudge+]
 
+                    if (com.nudge.edge.ui.plus.PlusPart.ACTIONS_POSITION.shownIn(plusParts)) { // [nudge+]
                     SideSelectorRow(
                         title = "Portrait Side",
                         selectedEdge = settings.modesPortraitEdge,
@@ -1407,7 +1453,9 @@ private fun ActionsPanelCard(
                             repository.requestLivePreview(PreviewTarget.ACTIONS_PANEL, durationMs = 800L)
                         }
                     )
+                    } // [/nudge+]
 
+                    if (com.nudge.edge.ui.plus.PlusPart.ACTIONS_LANDSCAPE.shownIn(plusParts)) { // [nudge+]
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1475,7 +1523,9 @@ private fun ActionsPanelCard(
                             }
                         )
                     }
+                    } // [/nudge+]
 
+                    if (com.nudge.edge.ui.plus.PlusPart.ACTIONS_SIZE.shownIn(plusParts)) { // [nudge+]
                     SliderRow(
                         title = "Pill Width",
                         valueLabel = "${settings.modesThicknessDp.roundToInt()} dp",
@@ -1551,7 +1601,9 @@ private fun ActionsPanelCard(
                             repository.requestLivePreview(PreviewTarget.ACTIONS_PANEL, durationMs = 800L)
                         }
                     )
+                    } // [/nudge+]
 
+                    if (com.nudge.edge.ui.plus.PlusPart.ACTIONS_LABELS.shownIn(plusParts)) { // [nudge+]
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1567,7 +1619,9 @@ private fun ActionsPanelCard(
                             onCheckedChange = repository::setShowActionsLabel
                         )
                     }
+                    } // [/nudge+]
 
+                    if (com.nudge.edge.ui.plus.PlusPart.ACTIONS_MODES.shownIn(plusParts)) { // [nudge+]
                     CustomModesListSection(
                         modes = settings.customModes,
                         onAddMode = onAddMode,
@@ -1576,6 +1630,7 @@ private fun ActionsPanelCard(
                         onMoveUp = onMoveUp,
                         onMoveDown = onMoveDown
                     )
+                    } // [/nudge+]
                 }
             }
         }
@@ -2018,7 +2073,7 @@ private fun CustomModesListSection(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun EditCustomModeDialog(
+internal fun EditCustomModeDialog( // [nudge+] used by the Nudge+ UI
     mode: CustomMode?,
     onDismiss: () -> Unit,
     onSave: (CustomMode) -> Unit
@@ -2298,7 +2353,7 @@ private fun HardwareTriggerSelector(
 }
 
 @Composable
-private fun SideSelectorRow(
+internal fun SideSelectorRow( // [nudge+] used by the Nudge+ UI
     title: String,
     selectedEdge: BezelEdge,
     availableEdges: List<BezelEdge> = BezelEdge.entries,
@@ -2338,7 +2393,7 @@ private fun SideSelectorRow(
 }
 
 @Composable
-private fun SliderRow(
+internal fun SliderRow( // [nudge+] used by the Nudge+ UI
     title: String,
     valueLabel: String,
     value: Float,
@@ -2441,9 +2496,10 @@ private fun SliderRow(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PersistentNudgesCard(
+internal fun PersistentNudgesCard( // [nudge+] used by the Nudge+ UI
     settings: NudgeSettings,
-    repository: SettingsRepository
+    repository: SettingsRepository, // [nudge+]
+    plusParts: Set<com.nudge.edge.ui.plus.PlusPart>? = null // [nudge+] Nudge+ UI draws parts of this
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -2454,6 +2510,7 @@ private fun PersistentNudgesCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            if (plusParts == null) { // [nudge+] Nudge+ page: banner instead
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -2476,6 +2533,7 @@ private fun PersistentNudgesCard(
                     onCheckedChange = repository::setEnablePersistentNudges
                 )
             }
+            } // [/nudge+]
 
             AnimatedVisibility(
                 visible = settings.enablePersistentNudges,
@@ -2483,6 +2541,7 @@ private fun PersistentNudgesCard(
                 exit = fadeOut() + shrinkVertically()
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    if (com.nudge.edge.ui.plus.PlusPart.PN_SIZE.shownIn(plusParts)) { // [nudge+]
                     SliderRow(
                         title = "Nudge Width",
                         valueLabel = "${settings.nudgeWidthDp.roundToInt()} dp",
@@ -2525,9 +2584,11 @@ private fun PersistentNudgesCard(
                             onCheckedChange = repository::setNudgeGlowEnabled
                         )
                     }
+                    } // [/nudge+]
 
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    if (plusParts == null) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)) // [nudge+] only in the original layout
 
+                    if (com.nudge.edge.ui.plus.PlusPart.PN_LIST.shownIn(plusParts)) { // [nudge+]
                     settings.persistentNudges.forEachIndexed { index, nudge ->
                         NudgeConfigItemCard(
                             index = index,
@@ -2566,6 +2627,7 @@ private fun PersistentNudgesCard(
                             Text("Add Nudge (${settings.persistentNudges.size}/10)", fontWeight = FontWeight.SemiBold)
                         }
                     }
+                    } // [/nudge+]
                 }
             }
         }
@@ -2574,7 +2636,7 @@ private fun PersistentNudgesCard(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NudgeConfigItemCard(
+internal fun NudgeConfigItemCard( // [nudge+] used by the Nudge+ UI
     index: Int,
     nudge: PersistentNudge,
     settings: NudgeSettings,
