@@ -33,15 +33,26 @@ class BackHookModule : XposedModule() {
             }.getOrDefault("?")
             BackHookRuntime.log(
                 "loaded in SystemUI: ${BackHookRuntime.frameworkInfo} sdk=${Build.VERSION.SDK_INT} " +
-                    "hookVersion=${BackHookContract.HOOK_VERSION}"
+                    "hookVersion=${BackHookContract.HOOK_VERSION} loader=${loaderName(param.classLoader)}"
             )
-            installHooks(param.classLoader)
+            // Vector can report System UI's package more than once per process (seen with Vector 2.2), the later
+            // time with a class loader that can't see System UI's classes. A feature that is already hooked is
+            // never looked up again, so a later call can't overwrite its "active" status with "not supported".
+            if (backInstalled) {
+                BackHookRuntime.log("back gesture: already active, this load is skipped")
+            } else {
+                installHooks(param.classLoader)
+            }
             BrightnessSwipe.install(this, param.classLoader)
             BackHookRuntime.lookupContextLater()
         } catch (t: Throwable) {
             BackHookRuntime.logError("onPackageReady", t)
         }
     }
+
+    private fun loaderName(loader: ClassLoader?): String =
+        runCatching { loader?.javaClass?.simpleName + "@" + Integer.toHexString(System.identityHashCode(loader)) }
+            .getOrDefault("?")
 
     private fun installHooks(classLoader: ClassLoader) {
         val installed = ArrayList<String>(3)
@@ -173,6 +184,9 @@ class BackHookModule : XposedModule() {
             )
             else -> HookFeatureStatus(HookFeatureStatus.State.ACTIVE)
         }
+        if ("onDraw" in installed) backInstalled = true
+        // A failed lookup only reports "not supported" if nothing was hooked by an earlier load (see onPackageReady).
+        if (backInstalled && "onDraw" !in installed) return
         BackHookRuntime.hookStatus = if (installed.isEmpty()) "none" else installed.joinToString("+")
         BackHookRuntime.setFeature(HookFeatures.BACK, status)
         BackHookRuntime.log(
@@ -274,6 +288,10 @@ class BackHookModule : XposedModule() {
     private companion object {
         const val TAG = "NudgeBackHook"
         const val GESTURE_PKG = "com.android.systemui.navigationbar.gestural"
+
+        /** Set once BackPanel.onDraw is hooked in this process; later package-ready calls don't touch the back hooks. */
+        @Volatile
+        private var backInstalled = false
 
         @Volatile
         var cutoutModeChanged = false

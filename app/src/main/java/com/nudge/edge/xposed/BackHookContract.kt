@@ -26,8 +26,9 @@ object BackHookContract {
      * 2: restart command, chevron/glow colors. 3: separate dark/light colors + theme rule.
      * 4: name fallbacks + per-feature status in the heartbeat (`f.<feature>=…`).
      * 5: status-bar brightness swipe (`br*` config keys). 6: brightness take-over sensitivity + over-the-bar position.
+     * 7: a second package-ready call (other class loader) no longer overwrites an active status with "not supported".
      */
-    const val HOOK_VERSION = 6
+    const val HOOK_VERSION = 7
 
     /** First hook version that understands [KEY_COMMAND]. */
     const val MIN_VERSION_RESTART_COMMAND = 2

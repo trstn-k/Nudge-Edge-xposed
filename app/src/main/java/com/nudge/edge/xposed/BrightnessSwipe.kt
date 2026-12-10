@@ -68,7 +68,15 @@ internal object BrightnessSwipe {
     private var lastAction = -1
     private var lastDecision = Decision.PASS
 
+    /** Set once the status bar is hooked; a later package-ready call (other class loader) is skipped. */
+    @Volatile
+    private var installed = false
+
     fun install(module: XposedModule, classLoader: ClassLoader) {
+        if (installed) {
+            BackHookRuntime.log("brightness swipe: already active, this load is skipped")
+            return
+        }
         try {
             installHooks(module, classLoader)
         } catch (t: Throwable) {
@@ -115,6 +123,7 @@ internal object BrightnessSwipe {
         } else {
             HookFeatureStatus(HookFeatureStatus.State.PARTIAL, "touch via onInterceptTouchEvent + onTouchEvent")
         }
+        installed = true
         BackHookRuntime.setFeature(HookFeatures.BRIGHTNESS, status)
         BackHookRuntime.log("brightness swipe: active (PhoneStatusBarView.${hooked.joinToString("+")})")
     }
