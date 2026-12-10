@@ -178,8 +178,9 @@ fun BrightnessSwipePage() {
                 BrightnessSwipeConfig.MIN_THICKNESS_DP..BrightnessSwipeConfig.MAX_THICKNESS_DP, 2f
             ) { v -> update { it.copy(thicknessDp = v) } }
             PlusNote(
-                "The pop spans the whole screen width and stays put. Pop depth sets how far it reaches down (over " +
-                    "the status bar it always covers the bar); length and thickness size the brightness bar inside it."
+                "The pop spans the whole screen width and stays put. Pop depth sets how far it reaches down, also " +
+                    "less than the status bar; length and thickness size the brightness bar inside it (a shallow pop " +
+                    "makes the bar thinner to fit)."
             )
         }
 

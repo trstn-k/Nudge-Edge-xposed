@@ -653,11 +653,11 @@ private class BrightnessPopView(context: Context) : View(context) {
      */
     private fun edgeY() = if (coverStatusBar) 0f else barHeight
 
-    /** Depth of the pop from [edgeY]: the "Pop depth" setting, at least enough for the bar (and the status bar). */
-    private fun fullDepth(): Float {
-        val minimum = thicknessPx + 8f * density
-        return if (coverStatusBar) max(max(popDepth, barHeight), minimum) else max(popDepth, minimum)
-    }
+    /** Depth of the pop from [edgeY]: the "Pop depth" setting as is (it may be shallower than the status bar). */
+    private fun fullDepth(): Float = max(popDepth, 12f * density)
+
+    /** The bar's thickness: the setting, made thinner when the pop is too shallow for it (3 dp margin each side). */
+    private fun barThickness(): Float = min(thicknessPx, fullDepth() - 6f * density).coerceAtLeast(6f * density)
 
     fun requiredHeight(): Int = (edgeY() + fullDepth() + 2f * density).toInt() + 1
 
@@ -670,22 +670,23 @@ private class BrightnessPopView(context: Context) : View(context) {
         val y0 = edgeY()
         val depth = fullDepth() * p
         val curve = curveLength()
-        val start = min(cornerInset, width / 2f - curve - 2f * thicknessPx)
+        val th = barThickness()
+        val start = min(cornerInset, width / 2f - curve - 2f * th)
         buildPop(popPath, start, width - start, y0, depth, curve)
         canvas.drawPath(popPath, popPaint)
         val cx = width / 2f
         val barLength = min(lengthPx, width - 2f * (max(0f, start) + curve * 0.85f))
-        if (barLength <= thicknessPx) return
+        if (barLength <= th) return
 
         val alpha = (p * p * 255f).toInt().coerceIn(0, 255)
-        val top = y0 + (depth - thicknessPx) / 2f
-        val bottom = top + thicknessPx
+        val top = y0 + (depth - th) / 2f
+        val bottom = top + th
         if (top < y0) return
-        val radius = thicknessPx / 2f
+        val radius = th / 2f
         pill.set(cx - barLength / 2f, top, cx + barLength / 2f, bottom)
         trackPaint.alpha = alpha
         canvas.drawRoundRect(pill, radius, radius, trackPaint)
-        val fillRight = pill.left + max(thicknessPx, barLength * level)
+        val fillRight = pill.left + max(th, barLength * level)
         fillRect.set(pill.left, top, min(fillRight, pill.right), bottom)
         fillPaint.alpha = alpha
         canvas.drawRoundRect(fillRect, radius, radius, fillPaint)

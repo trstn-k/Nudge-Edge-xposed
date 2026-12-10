@@ -30,8 +30,9 @@ object BackHookContract {
      * 8: brightness pop spans the full screen width and stays put (only the bar level moves).
      * 9: brightness pop corner correction (`brcorner`, auto = the display's corner radius) with visible edge flares.
      * 10: `brcauto` + negative corner correction, pop depth (`brpop`), "below the status bar" pop grows from under it.
+     * 11: pop depth may be shallower than the status bar (16 dp minimum); the bar thins to fit a shallow pop.
      */
-    const val HOOK_VERSION = 10
+    const val HOOK_VERSION = 11
 
     /** First hook version that understands [KEY_COMMAND]. */
     const val MIN_VERSION_RESTART_COMMAND = 2
@@ -170,8 +171,9 @@ object BrightnessSwipeContract {
     /** First hook version with the brightness swipe. */
     const val MIN_HOOK_VERSION = 5
 
-    /** First hook version that knows every current brightness option (6: `brtake`/`brcover`, 10: corner + depth). */
-    const val OPTIONS_HOOK_VERSION = 10
+    /** First hook version that knows every current brightness option (6: `brtake`/`brcover`, 10: corner + depth,
+     *  11: shallow pops). */
+    const val OPTIONS_HOOK_VERSION = 11
 }
 
 /**
@@ -244,7 +246,7 @@ data class BrightnessSwipeConfig(
         const val MIN_CORNER_INSET_DP = -24f
         const val MAX_CORNER_INSET_DP = 80f
         const val DEFAULT_POP_DEPTH_DP = 40f
-        const val MIN_POP_DEPTH_DP = 24f
+        const val MIN_POP_DEPTH_DP = 16f
         const val MAX_POP_DEPTH_DP = 96f
 
         fun parse(map: Map<String, String>): BrightnessSwipeConfig {
