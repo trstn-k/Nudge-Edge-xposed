@@ -985,12 +985,15 @@ class NudgeAccessibilityService : AccessibilityService() {
             }
         }
 
+        com.nudge.edge.extrabutton.ExtraButtonPop.start(this, serviceScope)
+
         ShizukuManager.onCustomHardwareKeyEvent = { dev, scan, isDown, name ->
             val settings = effectiveSettingsState.value
             val matches = (settings.customButtonScanCode != 0 && scan != 0 && settings.customButtonScanCode == scan) ||
                 (settings.customButtonLabel.isNotBlank() && name != null && (name.equals(settings.customButtonLabel, ignoreCase = true) || name.removePrefix("KEY_").equals(settings.customButtonLabel, ignoreCase = true)))
             if (matches) {
                 serviceScope.launch(Dispatchers.Main) {
+                    com.nudge.edge.extrabutton.ExtraButtonPop.onButton(isDown, settings.popAutoHideMs)
                     val now = SystemClock.uptimeMillis()
                     val customLongAssigned = isTriggerAssigned(HardwareTrigger.CUSTOM_BTN_LONG, settings)
                     val customDoubleAssigned = isTriggerAssigned(HardwareTrigger.CUSTOM_BTN_DOUBLE, settings)
@@ -1516,6 +1519,11 @@ class NudgeAccessibilityService : AccessibilityService() {
             val customLongAssigned = isTriggerAssigned(HardwareTrigger.CUSTOM_BTN_LONG, currentSettings)
             val customDoubleAssigned = isTriggerAssigned(HardwareTrigger.CUSTOM_BTN_DOUBLE, currentSettings)
             val customSingleAssigned = isTriggerAssigned(HardwareTrigger.CUSTOM_BTN_SINGLE, currentSettings)
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                com.nudge.edge.extrabutton.ExtraButtonPop.onButton(isDown = true, popAutoHideMs = currentSettings.popAutoHideMs)
+            } else if (event.action == KeyEvent.ACTION_UP) {
+                com.nudge.edge.extrabutton.ExtraButtonPop.onButton(isDown = false, popAutoHideMs = currentSettings.popAutoHideMs)
+            }
 
             when (event.action) {
                 KeyEvent.ACTION_DOWN -> {
@@ -1565,7 +1573,8 @@ class NudgeAccessibilityService : AccessibilityService() {
                     }
                 }
             }
-            return true
+            // Fork: if no Nudge action uses the button, let it through so the ROM's own mapping still works.
+            return if (customLongAssigned || customDoubleAssigned || customSingleAssigned) true else super.onKeyEvent(event)
         }
 
         if (keyCode != KeyEvent.KEYCODE_VOLUME_UP && keyCode != KeyEvent.KEYCODE_VOLUME_DOWN) {
@@ -2568,6 +2577,7 @@ class NudgeAccessibilityService : AccessibilityService() {
         runCatching { displayManager.unregisterDisplayListener(displayListener) }
         runCatching { cameraManager.unregisterAvailabilityCallback(cameraAvailabilityCallback) }
         runCatching { cameraManager.unregisterTorchCallback(torchCallback) }
+        com.nudge.edge.extrabutton.ExtraButtonPop.stop()
         runCatching { Shizuku.removeBinderReceivedListener(shizukuBinderReceivedListener) }
         runCatching { Shizuku.removeRequestPermissionResultListener(shizukuPermissionResultListener) }
         if (::volumeController.isInitialized) {
@@ -3383,6 +3393,12 @@ class NudgeAccessibilityService : AccessibilityService() {
                 snapHideUp = suppressUpPop,
                 snapHideDown = suppressDownPop,
                 snapHidePower = suppressPowerPop
+            )
+
+            com.nudge.edge.extrabutton.ExtraButtonPopOverlay(
+                settings = settings,
+                rotation = rotation,
+                allowed = popAllowed && settings.isEdgePopMasterEnabled
             )
 
             val isNudgeVisible by isPersistentNudgeVisible.collectAsState()
