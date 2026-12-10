@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -57,6 +58,8 @@ fun BrightnessSwipeCard(settings: NudgeSettings) {
         !granted -> "Needs setup: Settings tab → Vector Module"
         hookTooOld -> "Restart System UI once to load it: Settings tab → Vector Module → Restart"
         heartbeat?.isFromCurrentBoot != true -> "Vector module not active: Settings tab → Vector Module"
+        heartbeat!!.hookVersion < BrightnessSwipeContract.OPTIONS_HOOK_VERSION ->
+            "Restart System UI once to load take-over sensitivity and slider position: Settings tab → Vector Module → Restart"
         else -> null
     }
     val switchEnabled = available || config.enabled
@@ -120,6 +123,26 @@ fun BrightnessSwipeCard(settings: NudgeSettings) {
                         onStepDown = { update { it.copy(sensitivity = (config.sensitivity - 0.1f).coerceIn(sensRange)) } },
                         onStepUp = { update { it.copy(sensitivity = (config.sensitivity + 0.1f).coerceIn(sensRange)) } }
                     )
+                    val takeRange = BrightnessSwipeConfig.MIN_TAKEOVER..BrightnessSwipeConfig.MAX_TAKEOVER
+                    InlineStepperSlider(
+                        title = "Take-over sensitivity",
+                        valueLabel = takeoverLabel(config.takeover),
+                        value = config.takeover,
+                        valueRange = takeRange,
+                        onValueChange = { v -> update { it.copy(takeover = (v * 10f).roundToInt() / 10f) } },
+                        onStepDown = { update { it.copy(takeover = (config.takeover - 0.1f).coerceIn(takeRange)) } },
+                        onStepUp = { update { it.copy(takeover = (config.takeover + 0.1f).coerceIn(takeRange)) } }
+                    )
+                    Text(
+                        text = "How soon a sideways drag becomes a brightness swipe. Higher reacts to shorter, more " +
+                            "diagonal drags; lower needs a longer, flatter drag and leaves more to the shade.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    BrightnessPositionChooser(
+                        coverStatusBar = config.coverStatusBar,
+                        onChange = { cover -> update { it.copy(coverStatusBar = cover) } }
+                    )
                     DpSlider("Left dead zone", config.deadZoneLeftDp, 0f..BrightnessSwipeConfig.MAX_DEAD_ZONE_DP, 4f) { v ->
                         update { it.copy(deadZoneLeftDp = v) }
                     }
@@ -170,4 +193,43 @@ private fun DpSlider(
         onStepDown = { onChange((value - step).coerceIn(range)) },
         onStepUp = { onChange((value + step).coerceIn(range)) }
     )
+}
+
+/** "1.0× · normal" style label for the take-over sensitivity. */
+internal fun takeoverLabel(value: Float): String {
+    val word = when {
+        value < 0.85f -> "later"
+        value > 1.15f -> "sooner"
+        else -> "normal"
+    }
+    return String.format(Locale.ROOT, "%.1f× · %s", value, word)
+}
+
+/** Where the brightness pill sits: below the status bar (default) or over it. */
+@Composable
+internal fun BrightnessPositionChooser(coverStatusBar: Boolean, onChange: (Boolean) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(text = "Slider position", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = !coverStatusBar,
+                onClick = { onChange(false) },
+                label = { Text("Below the status bar") }
+            )
+            FilterChip(
+                selected = coverStatusBar,
+                onClick = { onChange(true) },
+                label = { Text("Over the status bar") }
+            )
+        }
+        Text(
+            text = if (coverStatusBar) {
+                "The pop covers the status bar; your finger may hide part of the slider."
+            } else {
+                "The slider sits just below the status bar, so your finger doesn't cover it."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
 }

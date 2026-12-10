@@ -25,9 +25,9 @@ object BackHookContract {
     /**
      * 2: restart command, chevron/glow colors. 3: separate dark/light colors + theme rule.
      * 4: name fallbacks + per-feature status in the heartbeat (`f.<feature>=…`).
-     * 5: status-bar brightness swipe (`br*` config keys).
+     * 5: status-bar brightness swipe (`br*` config keys). 6: brightness take-over sensitivity + over-the-bar position.
      */
-    const val HOOK_VERSION = 5
+    const val HOOK_VERSION = 6
 
     /** First hook version that understands [KEY_COMMAND]. */
     const val MIN_VERSION_RESTART_COMMAND = 2
@@ -165,6 +165,9 @@ data class BackHookConfig(
 object BrightnessSwipeContract {
     /** First hook version with the brightness swipe. */
     const val MIN_HOOK_VERSION = 5
+
+    /** First hook version that reads `brtake` / `brcover`. */
+    const val OPTIONS_HOOK_VERSION = 6
 }
 
 /**
@@ -185,11 +188,16 @@ data class BrightnessSwipeConfig(
     /** How long the pop stays after the finger lifts, before it eases out. */
     val hideDelayMs: Int = DEFAULT_HIDE_DELAY_MS,
     /** Also on the lock screen (off by default). */
-    val onLockScreen: Boolean = false
+    val onLockScreen: Boolean = false,
+    /** How readily a sideways drag is taken over from the shade: 1 = past the touch slop and |dx| > 2·|dy|. */
+    val takeover: Float = 1f,
+    /** True: the pill sits over the status bar. False: just below it, so the finger doesn't cover it. */
+    val coverStatusBar: Boolean = false
 ) {
     fun serialize(): String =
         "br=${if (enabled) 1 else 0};brlen=$lengthDp;brth=$thicknessDp;brsens=$sensitivity;" +
-            "brdzl=$deadZoneLeftDp;brdzr=$deadZoneRightDp;brhide=$hideDelayMs;brlock=${if (onLockScreen) 1 else 0}"
+            "brdzl=$deadZoneLeftDp;brdzr=$deadZoneRightDp;brhide=$hideDelayMs;brlock=${if (onLockScreen) 1 else 0};" +
+            "brtake=$takeover;brcover=${if (coverStatusBar) 1 else 0}"
 
     fun sanitized(): BrightnessSwipeConfig = copy(
         lengthDp = lengthDp.coerceIn(MIN_LENGTH_DP, MAX_LENGTH_DP),
@@ -197,7 +205,8 @@ data class BrightnessSwipeConfig(
         sensitivity = sensitivity.coerceIn(MIN_SENSITIVITY, MAX_SENSITIVITY),
         deadZoneLeftDp = deadZoneLeftDp.coerceIn(0f, MAX_DEAD_ZONE_DP),
         deadZoneRightDp = deadZoneRightDp.coerceIn(0f, MAX_DEAD_ZONE_DP),
-        hideDelayMs = hideDelayMs.coerceIn(MIN_HIDE_DELAY_MS, MAX_HIDE_DELAY_MS)
+        hideDelayMs = hideDelayMs.coerceIn(MIN_HIDE_DELAY_MS, MAX_HIDE_DELAY_MS),
+        takeover = takeover.coerceIn(MIN_TAKEOVER, MAX_TAKEOVER)
     )
 
     companion object {
@@ -213,6 +222,8 @@ data class BrightnessSwipeConfig(
         const val DEFAULT_HIDE_DELAY_MS = 1000
         const val MIN_HIDE_DELAY_MS = 200
         const val MAX_HIDE_DELAY_MS = 4000
+        const val MIN_TAKEOVER = 0.5f
+        const val MAX_TAKEOVER = 2f
 
         fun parse(map: Map<String, String>): BrightnessSwipeConfig {
             val d = BrightnessSwipeConfig()
@@ -224,7 +235,9 @@ data class BrightnessSwipeConfig(
                 deadZoneLeftDp = map["brdzl"]?.toFloatOrNull() ?: d.deadZoneLeftDp,
                 deadZoneRightDp = map["brdzr"]?.toFloatOrNull() ?: d.deadZoneRightDp,
                 hideDelayMs = map["brhide"]?.toIntOrNull() ?: d.hideDelayMs,
-                onLockScreen = map["brlock"] == "1"
+                onLockScreen = map["brlock"] == "1",
+                takeover = map["brtake"]?.toFloatOrNull() ?: d.takeover,
+                coverStatusBar = map["brcover"] == "1"
             ).sanitized()
         }
     }
@@ -284,12 +297,19 @@ object BrightnessMath {
     /** Which way a status-bar drag is going, once it is past [slop]. */
     enum class Direction { UNDECIDED, HORIZONTAL, VERTICAL }
 
-    /** Horizontal only when clearly so (|dx| > 2·|dy|); anything else that moved past the slop is left alone. */
-    fun classify(dx: Float, dy: Float, slop: Float): Direction {
+    /**
+     * Horizontal only when clearly so; anything else that moved past the slop is left alone. [takeover] 1 means past
+     * the slop and |dx| > 2·|dy|. Higher takes over sooner (shorter distance, steeper angle allowed, down to 45° at 2),
+     * lower needs a longer and flatter drag.
+     */
+    fun classify(dx: Float, dy: Float, slop: Float, takeover: Float = 1f): Direction {
         val ax = kotlin.math.abs(dx)
         val ay = kotlin.math.abs(dy)
+        val t = takeover.coerceIn(BrightnessSwipeConfig.MIN_TAKEOVER, BrightnessSwipeConfig.MAX_TAKEOVER)
+        val distance = slop / t
+        val ratio = (2f / t).coerceAtLeast(1f)
         return when {
-            ax > slop && ax > 2f * ay -> Direction.HORIZONTAL
+            ax > distance && ax > ratio * ay -> Direction.HORIZONTAL
             ay > slop -> Direction.VERTICAL
             else -> Direction.UNDECIDED
         }

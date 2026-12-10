@@ -191,7 +191,7 @@ internal object BrightnessSwipe {
     }
 
     private fun onMove(view: View, event: MotionEvent): Decision = when (phase) {
-        Phase.TRACKING -> when (BrightnessMath.classify(event.rawX - downX, event.rawY - downY, slop)) {
+        Phase.TRACKING -> when (BrightnessMath.classify(event.rawX - downX, event.rawY - downY, slop, BackHookRuntime.config.brightness.takeover)) {
             BrightnessMath.Direction.HORIZONTAL -> if (takeOver(view, event)) {
                 Decision.CANCEL_AND_CONSUME
             } else {
@@ -453,6 +453,7 @@ internal object BrightnessOverlay {
             lengthPx = config.lengthDp * density,
             thicknessPx = config.thicknessDp * density,
             density = density,
+            coverStatusBar = config.coverStatusBar,
             popColor = colors.bulge,
             fillColor = colors.chevron ?: BackHookConfig.autoChevronColor(colors.bulge)
         )
@@ -589,6 +590,7 @@ private class BrightnessPopView(context: Context) : View(context) {
     private var pad = 0f
     private var shoulder = 0f
     private var density = 1f
+    private var coverStatusBar = false
 
     private val popPath = Path()
     private val pill = RectF()
@@ -603,8 +605,17 @@ private class BrightnessPopView(context: Context) : View(context) {
     private var popColor = 0
     private var fillColor = 0
 
-    fun configure(barHeight: Float, lengthPx: Float, thicknessPx: Float, density: Float, popColor: Int, fillColor: Int) {
+    fun configure(
+        barHeight: Float,
+        lengthPx: Float,
+        thicknessPx: Float,
+        density: Float,
+        coverStatusBar: Boolean,
+        popColor: Int,
+        fillColor: Int
+    ) {
         this.barHeight = max(barHeight, 24f * density)
+        this.coverStatusBar = coverStatusBar
         this.lengthPx = lengthPx
         this.thicknessPx = thicknessPx
         this.density = density
@@ -618,8 +629,15 @@ private class BrightnessPopView(context: Context) : View(context) {
         iconPaint.strokeWidth = 1.6f * density
     }
 
-    /** The pill sits just below the status bar content, so the finger on the bar doesn't cover it. */
-    private fun fullDepth() = barHeight + thicknessPx + 2f * pad
+    /**
+     * Below the bar (default): the pill sits just below the status bar content, so the finger on the bar doesn't cover
+     * it. Over the bar: the pop only covers the status bar, with the pill in it (deeper only if the pill doesn't fit).
+     */
+    private fun fullDepth() = if (coverStatusBar) {
+        max(barHeight, thicknessPx + 2f * pad)
+    } else {
+        barHeight + thicknessPx + 2f * pad
+    }
 
     fun requiredHeight(): Int = (fullDepth() + 2f * density).toInt() + 1
 

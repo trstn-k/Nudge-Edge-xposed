@@ -65,12 +65,27 @@ class BrightnessSwipeTest {
     }
 
     @Test
+    fun `take-over sensitivity moves the threshold`() {
+        val slop = 10f
+        // Higher: shorter and more diagonal drags count (down to 45° at 2×).
+        assertEquals(Direction.UNDECIDED, BrightnessMath.classify(8f, 1f, slop))
+        assertEquals(Direction.HORIZONTAL, BrightnessMath.classify(8f, 1f, slop, takeover = 2f))
+        assertEquals(Direction.HORIZONTAL, BrightnessMath.classify(9f, 8f, slop, takeover = 2f))
+        // Lower: a drag the default takes over is still undecided.
+        assertEquals(Direction.UNDECIDED, BrightnessMath.classify(15f, 2f, slop, takeover = 0.5f))
+        assertEquals(Direction.HORIZONTAL, BrightnessMath.classify(25f, 5f, slop, takeover = 0.5f))
+        // A clearly downward drag always stays the shade's.
+        assertEquals(Direction.VERTICAL, BrightnessMath.classify(2f, 15f, slop, takeover = 2f))
+    }
+
+    @Test
     fun `config round-trips and old strings keep it off`() {
         val config = BackHookConfig(
             enabled = true,
             brightness = BrightnessSwipeConfig(
                 enabled = true, lengthDp = 240f, thicknessDp = 30f, sensitivity = 1.5f,
-                deadZoneLeftDp = 16f, deadZoneRightDp = 8f, hideDelayMs = 1500, onLockScreen = true
+                deadZoneLeftDp = 16f, deadZoneRightDp = 8f, hideDelayMs = 1500, onLockScreen = true,
+                takeover = 1.5f, coverStatusBar = true
             )
         )
         assertEquals(config.brightness, BackHookConfig.parse(config.serialize()).brightness)
@@ -83,5 +98,6 @@ class BrightnessSwipeTest {
         assertEquals(BrightnessSwipeConfig.MIN_THICKNESS_DP, wild.thicknessDp)
         assertEquals(BrightnessSwipeConfig.MAX_SENSITIVITY, wild.sensitivity)
         assertEquals(BrightnessSwipeConfig.MIN_HIDE_DELAY_MS, wild.hideDelayMs)
+        assertEquals(BrightnessSwipeConfig.MAX_TAKEOVER, BackHookConfig.parse("brtake=9").brightness.takeover)
     }
 }

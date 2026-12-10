@@ -317,7 +317,9 @@ internal object BackHookStore {
                 deadZoneLeftDp = p.getFloat("plus_bright_dead_left_dp", 0f),
                 deadZoneRightDp = p.getFloat("plus_bright_dead_right_dp", 0f),
                 hideDelayMs = p.getInt("plus_bright_hide_delay_ms", BrightnessSwipeConfig.DEFAULT_HIDE_DELAY_MS),
-                onLockScreen = p.getBoolean("plus_bright_lock_screen", false)
+                onLockScreen = p.getBoolean("plus_bright_lock_screen", false),
+                takeover = p.getFloat("plus_bright_takeover", 1f),
+                coverStatusBar = p.getBoolean("plus_bright_cover_status_bar", false)
             ).sanitized()
         )
     }
@@ -338,6 +340,8 @@ internal object BackHookStore {
             .putFloat("plus_bright_dead_right_dp", state.brightness.deadZoneRightDp)
             .putInt("plus_bright_hide_delay_ms", state.brightness.hideDelayMs)
             .putBoolean("plus_bright_lock_screen", state.brightness.onLockScreen)
+            .putFloat("plus_bright_takeover", state.brightness.takeover)
+            .putBoolean("plus_bright_cover_status_bar", state.brightness.coverStatusBar)
             .remove("follow_pop_color")
             .remove("color")
         fun putColor(key: String, value: Int?) {

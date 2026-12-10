@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.DoNotDisturbOff
 import androidx.compose.material.icons.rounded.DoNotDisturbOn
+import androidx.compose.material.icons.rounded.FlashlightOff
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.Icon
@@ -55,38 +57,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
-/** Edge Pop tab: pop for the extra hardware button (personal build). */
+/** Edge Pop tab: pop for the extra hardware button (personal build). The Nudge+ UI uses the sections one by one. */
 @Composable
 fun ExtraButtonPopCard(settings: NudgeSettings, repository: SettingsRepository) {
     val context = LocalContext.current
     val config by remember { ExtraButtonStore.load(context) }.collectAsState()
-    val privileged by PrivilegedAccess.mode.collectAsState()
-    val popupHidden by ExtraButtonStore.popupHidden.collectAsState()
-    var scanning by remember { mutableStateOf(false) }
-    var pickingIconFor by remember { mutableStateOf<ExtraButtonTrigger?>(null) }
-    val seenIcons by ExtraButtonStore.seenIcons.collectAsState()
-
-    // Icon mode replaces the ROM's own popup; everything else keeps it. Re-tried whenever Shizuku or root comes up.
-    val wantPopupHidden = config.enabled && config.showIcons
-    LaunchedEffect(wantPopupHidden, popupHidden, privileged) {
-        if (wantPopupHidden != popupHidden && privileged != PrivilegedAccess.Mode.NONE) {
-            val ok = withContext(Dispatchers.IO) { RomButtonPopup.apply(context, hide = wantPopupHidden) }
-            if (ok) ExtraButtonStore.setPopupHidden(context, wantPopupHidden)
-        }
-    }
-
-    fun update(transform: (ExtraButtonConfig) -> ExtraButtonConfig) = ExtraButtonStore.update(context, transform)
-    fun updateAndPreview(transform: (ExtraButtonConfig) -> ExtraButtonConfig) {
-        update(transform)
-        ExtraButtonStore.preview()
-    }
-
-    val buttonLabel = customButtonDisplayLabel(
-        source = settings.customButtonSource,
-        keyCode = settings.customButtonKeyCode,
-        scanCode = settings.customButtonScanCode,
-        label = settings.customButtonLabel
-    )
+    ExtraButtonPopupEffect()
 
     Surface(
         shape = RoundedCornerShape(22.dp),
@@ -111,7 +87,7 @@ fun ExtraButtonPopCard(settings: NudgeSettings, repository: SettingsRepository) 
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "Edge pop for an extra hardware button, like the OnePlus Plus Key",
+                        text = EXTRA_BUTTON_DESCRIPTION,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -119,194 +95,107 @@ fun ExtraButtonPopCard(settings: NudgeSettings, repository: SettingsRepository) 
                 Spacer(modifier = Modifier.width(12.dp))
                 Switch(
                     checked = config.enabled,
-                    onCheckedChange = { checked -> update { it.copy(enabled = checked) } }
+                    onCheckedChange = { checked -> ExtraButtonStore.update(context) { it.copy(enabled = checked) } }
                 )
             }
 
             AnimatedVisibility(visible = config.enabled) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (buttonLabel != null) "Button: $buttonLabel" else "No button set",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (buttonLabel != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error
-                            )
-                            Text(
-                                text = "Same button as the Custom Button triggers in the Actions tab",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        if (buttonLabel != null) {
-                            TextButton(onClick = { repository.setCustomButton(keyCode = 0, scanCode = 0, label = "") }) {
-                                Text("Clear")
-                            }
-                        }
-                        OutlinedButton(onClick = { scanning = true }) { Text("Detect") }
-                    }
-                    if (privileged == PrivilegedAccess.Mode.NONE) {
-                        Text(
-                            text = "Neither Shizuku nor root is available. If your ROM handles the button itself, it can only be seen through Shizuku or root.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-
+                    ExtraButtonButtonRow(settings = settings, repository = repository, onOpenHardwareButtons = null)
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Edge",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f)
-                        )
-                        FilterChip(
-                            selected = config.side == EdgeSide.LEFT,
-                            onClick = { updateAndPreview { it.copy(side = EdgeSide.LEFT) } },
-                            label = { Text("Left") }
-                        )
-                        FilterChip(
-                            selected = config.side == EdgeSide.RIGHT,
-                            onClick = { updateAndPreview { it.copy(side = EdgeSide.RIGHT) } },
-                            label = { Text("Right") }
-                        )
-                    }
-
-                    val percent = (config.yFraction * 100f).roundToInt()
-                    InlineStepperSlider(
-                        title = "Position",
-                        valueLabel = "$percent% from top",
-                        value = config.yFraction * 100f,
-                        valueRange = 0f..100f,
-                        onValueChange = { v -> updateAndPreview { it.copy(yFraction = v.roundToInt() / 100f) } },
-                        onStepDown = { updateAndPreview { it.copy(yFraction = (percent - 1).coerceAtLeast(0) / 100f) } },
-                        onStepUp = { updateAndPreview { it.copy(yFraction = (percent + 1).coerceAtMost(100) / 100f) } }
-                    )
-                    val widthRange = ExtraButtonConfig.MIN_WIDTH_DP..ExtraButtonConfig.MAX_WIDTH_DP
-                    InlineStepperSlider(
-                        title = "Depth",
-                        valueLabel = "${config.widthDp.roundToInt()} dp",
-                        value = config.widthDp,
-                        valueRange = widthRange,
-                        onValueChange = { v -> updateAndPreview { it.copy(widthDp = v.roundToInt().toFloat()) } },
-                        onStepDown = { updateAndPreview { it.copy(widthDp = (it.widthDp - 1f).coerceIn(widthRange)) } },
-                        onStepUp = { updateAndPreview { it.copy(widthDp = (it.widthDp + 1f).coerceIn(widthRange)) } }
-                    )
-                    val heightRange = ExtraButtonConfig.MIN_HEIGHT_DP..ExtraButtonConfig.MAX_HEIGHT_DP
-                    InlineStepperSlider(
-                        title = "Height",
-                        valueLabel = "${config.heightDp.roundToInt()} dp",
-                        value = config.heightDp,
-                        valueRange = heightRange,
-                        onValueChange = { v -> updateAndPreview { it.copy(heightDp = v.roundToInt().toFloat()) } },
-                        onStepDown = { updateAndPreview { it.copy(heightDp = (it.heightDp - 2f).coerceIn(heightRange)) } },
-                        onStepUp = { updateAndPreview { it.copy(heightDp = (it.heightDp + 2f).coerceIn(heightRange)) } }
-                    )
-
+                    ExtraButtonPositionControls()
+                    ExtraButtonSizeControls()
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Icon Pop",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = if (config.showIcons) {
-                                    "Pops out with what the press did (Do Not Disturb or flashlight) and hides your ROM's popup"
-                                } else {
-                                    "Small pop while pressed; your ROM's popup stays"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Switch(
-                            checked = config.showIcons,
-                            onCheckedChange = { checked -> updateAndPreview { it.copy(showIcons = checked) } }
-                        )
-                    }
-
-                    if (wantPopupHidden != popupHidden) {
-                        Text(
-                            text = if (wantPopupHidden) {
-                                "Your ROM's popup still shows: hiding it needs Shizuku or root"
-                            } else {
-                                "Your ROM's popup is still hidden: restoring it needs Shizuku or root"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-
-                    AnimatedVisibility(visible = config.showIcons) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                text = "Icon per press",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = "Default shows what the press changed (Do Not Disturb or flashlight). " +
-                                    "A picked icon is shown instead, faded when the press turned something off.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            for (trigger in ExtraButtonTrigger.entries) {
-                                TriggerIconRow(
-                                    trigger = trigger,
-                                    action = triggerActionLabel(trigger, settings),
-                                    iconId = config.triggerIcons[trigger],
-                                    seen = seenIcons[trigger],
-                                    onClick = { pickingIconFor = trigger }
-                                )
-                            }
-                        }
-                    }
-
-                    TextButton(
-                        onClick = { ExtraButtonStore.preview(ExtraButtonTrigger.SINGLE) },
-                        modifier = Modifier.align(Alignment.End)
-                    ) { Text("Preview") }
+                    ExtraButtonIconControls(settings = settings)
+                    ExtraButtonPreviewButton(modifier = Modifier.align(Alignment.End))
                 }
             }
         }
     }
+}
 
-    pickingIconFor?.let { trigger ->
-        PlusIconPickerSheet(
-            title = "${trigger.label} icon",
-            selectedId = config.triggerIcons[trigger],
-            defaultIcon = defaultTriggerIcon(seenIcons[trigger]),
-            defaultLabel = "Default",
-            onPick = { id ->
-                update { c ->
-                    c.copy(triggerIcons = if (id == null) c.triggerIcons - trigger else c.triggerIcons + (trigger to id))
-                }
-                ExtraButtonStore.preview(trigger)
-                pickingIconFor = null
-            },
-            onDismiss = { pickingIconFor = null }
-        )
+internal const val EXTRA_BUTTON_DESCRIPTION = "Edge pop for an extra hardware button, like the OnePlus Plus Key"
+
+/**
+ * Icon Pop replaces the ROM's own popup; everything else keeps it. Re-tried whenever Shizuku or root comes up.
+ * Call it once on every screen that shows extra-button settings.
+ */
+@Composable
+fun ExtraButtonPopupEffect() {
+    val context = LocalContext.current
+    val config by remember { ExtraButtonStore.load(context) }.collectAsState()
+    val privileged by PrivilegedAccess.mode.collectAsState()
+    val popupHidden by ExtraButtonStore.popupHidden.collectAsState()
+    val wantPopupHidden = config.enabled && config.showIcons
+    LaunchedEffect(wantPopupHidden, popupHidden, privileged) {
+        if (wantPopupHidden != popupHidden && privileged != PrivilegedAccess.Mode.NONE) {
+            val ok = withContext(Dispatchers.IO) { RomButtonPopup.apply(context, hide = wantPopupHidden) }
+            if (ok) ExtraButtonStore.setPopupHidden(context, wantPopupHidden)
+        }
     }
+}
 
+/**
+ * Which button is used. With [onOpenHardwareButtons] (Nudge+ UI) it links to the one place where the button is
+ * detected; without it, it has its own Detect / Clear buttons.
+ */
+@Composable
+fun ExtraButtonButtonRow(
+    settings: NudgeSettings,
+    repository: SettingsRepository,
+    onOpenHardwareButtons: (() -> Unit)?
+) {
+    val privileged by PrivilegedAccess.mode.collectAsState()
+    var scanning by remember { mutableStateOf(false) }
+    val buttonLabel = customButtonDisplayLabel(
+        source = settings.customButtonSource,
+        keyCode = settings.customButtonKeyCode,
+        scanCode = settings.customButtonScanCode,
+        label = settings.customButtonLabel
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (buttonLabel != null) "Button: $buttonLabel" else "No button set",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (buttonLabel != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error
+                )
+                Text(
+                    text = if (onOpenHardwareButtons != null) {
+                        "The custom button from Settings → Hardware buttons"
+                    } else {
+                        "Same button as the Custom Button triggers in the Actions tab"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            if (onOpenHardwareButtons != null) {
+                OutlinedButton(onClick = onOpenHardwareButtons) { Text(if (buttonLabel != null) "Change" else "Set up") }
+            } else {
+                if (buttonLabel != null) {
+                    TextButton(onClick = { repository.setCustomButton(keyCode = 0, scanCode = 0, label = "") }) {
+                        Text("Clear")
+                    }
+                }
+                OutlinedButton(onClick = { scanning = true }) { Text("Detect") }
+            }
+        }
+        if (privileged == PrivilegedAccess.Mode.NONE) {
+            Text(
+                text = "Neither Shizuku nor root is available. If your ROM handles the button itself, it can only be seen through Shizuku or root.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
+    }
     if (scanning) {
         CustomButtonScannerDialog(
             currentButtonLabel = settings.customButtonLabel,
@@ -317,6 +206,259 @@ fun ExtraButtonPopCard(settings: NudgeSettings, repository: SettingsRepository) 
             }
         )
     }
+}
+
+private fun updateAndPreview(context: android.content.Context, transform: (ExtraButtonConfig) -> ExtraButtonConfig) {
+    ExtraButtonStore.update(context, transform)
+    ExtraButtonStore.preview()
+}
+
+/** Edge and position of the pop (portrait), with a live preview. */
+@Composable
+fun ExtraButtonPositionControls() {
+    val context = LocalContext.current
+    val config by remember { ExtraButtonStore.load(context) }.collectAsState()
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Edge",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f)
+            )
+            FilterChip(
+                selected = config.side == EdgeSide.LEFT,
+                onClick = { updateAndPreview(context) { it.copy(side = EdgeSide.LEFT) } },
+                label = { Text("Left") }
+            )
+            FilterChip(
+                selected = config.side == EdgeSide.RIGHT,
+                onClick = { updateAndPreview(context) { it.copy(side = EdgeSide.RIGHT) } },
+                label = { Text("Right") }
+            )
+        }
+        val percent = (config.yFraction * 100f).roundToInt()
+        InlineStepperSlider(
+            title = "Position",
+            valueLabel = "$percent% from top",
+            value = config.yFraction * 100f,
+            valueRange = 0f..100f,
+            onValueChange = { v -> updateAndPreview(context) { it.copy(yFraction = v.roundToInt() / 100f) } },
+            onStepDown = { updateAndPreview(context) { it.copy(yFraction = (percent - 1).coerceAtLeast(0) / 100f) } },
+            onStepUp = { updateAndPreview(context) { it.copy(yFraction = (percent + 1).coerceAtMost(100) / 100f) } }
+        )
+    }
+}
+
+/** Depth and height of the pop, with a live preview. */
+@Composable
+fun ExtraButtonSizeControls() {
+    val context = LocalContext.current
+    val config by remember { ExtraButtonStore.load(context) }.collectAsState()
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val widthRange = ExtraButtonConfig.MIN_WIDTH_DP..ExtraButtonConfig.MAX_WIDTH_DP
+        InlineStepperSlider(
+            title = "Depth",
+            valueLabel = "${config.widthDp.roundToInt()} dp",
+            value = config.widthDp,
+            valueRange = widthRange,
+            onValueChange = { v -> updateAndPreview(context) { it.copy(widthDp = v.roundToInt().toFloat()) } },
+            onStepDown = { updateAndPreview(context) { it.copy(widthDp = (it.widthDp - 1f).coerceIn(widthRange)) } },
+            onStepUp = { updateAndPreview(context) { it.copy(widthDp = (it.widthDp + 1f).coerceIn(widthRange)) } }
+        )
+        val heightRange = ExtraButtonConfig.MIN_HEIGHT_DP..ExtraButtonConfig.MAX_HEIGHT_DP
+        InlineStepperSlider(
+            title = "Height",
+            valueLabel = "${config.heightDp.roundToInt()} dp",
+            value = config.heightDp,
+            valueRange = heightRange,
+            onValueChange = { v -> updateAndPreview(context) { it.copy(heightDp = v.roundToInt().toFloat()) } },
+            onStepDown = { updateAndPreview(context) { it.copy(heightDp = (it.heightDp - 2f).coerceIn(heightRange)) } },
+            onStepUp = { updateAndPreview(context) { it.copy(heightDp = (it.heightDp + 2f).coerceIn(heightRange)) } }
+        )
+    }
+}
+
+/**
+ * Icon Pop switch, the icon per press type, and (advanced) separate icons for "turned on" / "turned off".
+ * [advancedHeader] lets the Nudge+ UI draw its own collapsible Advanced section around the on/off part.
+ */
+@Composable
+fun ExtraButtonIconControls(
+    settings: NudgeSettings,
+    advancedSection: (@Composable (content: @Composable () -> Unit) -> Unit)? = null
+) {
+    val context = LocalContext.current
+    val config by remember { ExtraButtonStore.load(context) }.collectAsState()
+    val popupHidden by ExtraButtonStore.popupHidden.collectAsState()
+    val seenIcons by ExtraButtonStore.seenIcons.collectAsState()
+    var picking by remember { mutableStateOf<Pair<ExtraButtonTrigger, Boolean>?>(null) }
+    val wantPopupHidden = config.enabled && config.showIcons
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Icon Pop",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = if (config.showIcons) {
+                        "Pops out with what the press did (Do Not Disturb or flashlight) and hides your ROM's popup"
+                    } else {
+                        "Small pop while pressed; your ROM's popup stays"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Switch(
+                checked = config.showIcons,
+                onCheckedChange = { checked -> updateAndPreview(context) { it.copy(showIcons = checked) } }
+            )
+        }
+
+        if (config.enabled && wantPopupHidden != popupHidden) {
+            Text(
+                text = if (wantPopupHidden) {
+                    "Your ROM's popup still shows: hiding it needs Shizuku or root"
+                } else {
+                    "Your ROM's popup is still hidden: restoring it needs Shizuku or root"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
+
+        AnimatedVisibility(visible = config.showIcons) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = if (config.separateOnOff) "Icon when turned on" else "Icon per press",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = if (config.separateOnOff) {
+                        "Shown when the press turned something on. Default shows what was turned on."
+                    } else {
+                        "Default shows what the press changed (Do Not Disturb or flashlight). " +
+                            "A picked icon is shown instead, faded when the press turned something off."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                for (trigger in ExtraButtonTrigger.entries) {
+                    TriggerIconRow(
+                        trigger = trigger,
+                        action = triggerActionLabel(trigger, settings),
+                        iconId = config.triggerIcons[trigger],
+                        seen = seenIcons[trigger]?.withOff(false),
+                        onClick = { picking = trigger to false }
+                    )
+                }
+
+                val onOff: @Composable () -> Unit = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Separate on/off icons",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = if (config.separateOnOff) {
+                                        "Pick one icon for turning on and one for turning off"
+                                    } else {
+                                        "Off: automatic, one icon per press, faded when something was turned off"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Switch(
+                                checked = config.separateOnOff,
+                                onCheckedChange = { checked ->
+                                    ExtraButtonStore.update(context) { it.copy(separateOnOff = checked) }
+                                    ExtraButtonStore.preview(ExtraButtonTrigger.SINGLE, off = checked)
+                                }
+                            )
+                        }
+                        AnimatedVisibility(visible = config.separateOnOff) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "Icon when turned off",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                for (trigger in ExtraButtonTrigger.entries) {
+                                    TriggerIconRow(
+                                        trigger = trigger,
+                                        action = triggerActionLabel(trigger, settings),
+                                        iconId = config.triggerOffIcons[trigger],
+                                        seen = (seenIcons[trigger] ?: ExtraButtonIcon.DND_ON).withOff(true),
+                                        onClick = { picking = trigger to true }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                if (advancedSection != null) {
+                    advancedSection(onOff)
+                } else {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    onOff()
+                }
+            }
+        }
+    }
+
+    picking?.let { (trigger, off) ->
+        val seen = seenIcons[trigger]
+        PlusIconPickerSheet(
+            title = if (config.separateOnOff) {
+                "${trigger.label}: ${if (off) "turned off" else "turned on"}"
+            } else {
+                "${trigger.label} icon"
+            },
+            selectedId = if (off) config.triggerOffIcons[trigger] else config.triggerIcons[trigger],
+            defaultIcon = defaultTriggerIcon(if (off) (seen ?: ExtraButtonIcon.DND_ON).withOff(true) else seen?.withOff(false)),
+            defaultLabel = "Default",
+            onPick = { id ->
+                ExtraButtonStore.update(context) { c ->
+                    if (off) {
+                        c.copy(triggerOffIcons = if (id == null) c.triggerOffIcons - trigger else c.triggerOffIcons + (trigger to id))
+                    } else {
+                        c.copy(triggerIcons = if (id == null) c.triggerIcons - trigger else c.triggerIcons + (trigger to id))
+                    }
+                }
+                ExtraButtonStore.preview(trigger, off = off)
+                picking = null
+            },
+            onDismiss = { picking = null }
+        )
+    }
+}
+
+/** Shows the pop for 1.5 s with the single-press icon. */
+@Composable
+fun ExtraButtonPreviewButton(modifier: Modifier = Modifier) {
+    TextButton(onClick = { ExtraButtonStore.preview(ExtraButtonTrigger.SINGLE) }, modifier = modifier) { Text("Preview") }
 }
 
 /**
@@ -344,8 +486,10 @@ private fun TriggerIconRow(
 ) {
     val vector = PlusIcons.vector(iconId) ?: defaultTriggerIcon(seen)
     val iconLabel = iconId?.let { PlusIcons.label(it) } ?: when (seen) {
-        ExtraButtonIcon.DND_ON, ExtraButtonIcon.DND_OFF -> "Default (Do Not Disturb)"
-        ExtraButtonIcon.TORCH_ON, ExtraButtonIcon.TORCH_OFF -> "Default (flashlight)"
+        ExtraButtonIcon.DND_ON -> "Default (Do Not Disturb)"
+        ExtraButtonIcon.DND_OFF -> "Default (Do Not Disturb off)"
+        ExtraButtonIcon.TORCH_ON -> "Default (flashlight)"
+        ExtraButtonIcon.TORCH_OFF -> "Default (flashlight off)"
         null -> "Default"
     }
     Row(
@@ -398,7 +542,9 @@ private fun triggerActionLabel(trigger: ExtraButtonTrigger, settings: NudgeSetti
 
 /** The Default icon: what this press type changed last time, or a neutral icon before the first press. */
 internal fun defaultTriggerIcon(seen: ExtraButtonIcon?): ImageVector = when (seen) {
-    ExtraButtonIcon.DND_ON, ExtraButtonIcon.DND_OFF -> Icons.Rounded.DoNotDisturbOn
-    ExtraButtonIcon.TORCH_ON, ExtraButtonIcon.TORCH_OFF -> Icons.Rounded.FlashlightOn
+    ExtraButtonIcon.DND_ON -> Icons.Rounded.DoNotDisturbOn
+    ExtraButtonIcon.DND_OFF -> Icons.Rounded.DoNotDisturbOff
+    ExtraButtonIcon.TORCH_ON -> Icons.Rounded.FlashlightOn
+    ExtraButtonIcon.TORCH_OFF -> Icons.Rounded.FlashlightOff
     null -> Icons.Rounded.TouchApp
 }
