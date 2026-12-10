@@ -41,7 +41,7 @@ class DndController(
     }
 
     suspend fun setDndState(enableDnd: Boolean, useShizukuForDnd: Boolean): Boolean = withContext(Dispatchers.IO) {
-        val isShizukuReady = (ShizukuManager.status.value == ShizukuStatus.CONNECTED_AND_ACTIVE || ShizukuInputClient.isConnected.value)
+        val isShizukuReady = (com.nudge.edge.plus.PrivilegedAccess.isAvailable || ShizukuInputClient.isConnected.value) // [nudge+] Shizuku or root
         if (useShizukuForDnd && isShizukuReady) {
             val shizukuSuccess = executeShizukuDnd(enableDnd)
             if (shizukuSuccess) {
@@ -52,7 +52,7 @@ class DndController(
     }
 
     private suspend fun executeShizukuDnd(enableDnd: Boolean): Boolean {
-        val isShizukuReady = (ShizukuManager.status.value == ShizukuStatus.CONNECTED_AND_ACTIVE || ShizukuInputClient.isConnected.value)
+        val isShizukuReady = (com.nudge.edge.plus.PrivilegedAccess.isAvailable || ShizukuInputClient.isConnected.value) // [nudge+] Shizuku or root
         if (!isShizukuReady) {
             return executeNormalDnd(enableDnd)
         }
@@ -88,7 +88,7 @@ class DndController(
     private suspend fun executeNormalDnd(enableDnd: Boolean): Boolean {
         val hasPolicyAccess = notificationManager.isNotificationPolicyAccessGranted
         if (!hasPolicyAccess) {
-            val isShizukuReady = (ShizukuManager.status.value == ShizukuStatus.CONNECTED_AND_ACTIVE || ShizukuInputClient.isConnected.value)
+            val isShizukuReady = (com.nudge.edge.plus.PrivilegedAccess.isAvailable || ShizukuInputClient.isConnected.value) // [nudge+] Shizuku or root
             if (isShizukuReady) {
                 return executeShizukuDnd(enableDnd)
             }

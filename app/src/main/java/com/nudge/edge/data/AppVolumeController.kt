@@ -97,7 +97,7 @@ class AppVolumeController(
 
     fun bindShizukuAudioService(): Boolean {
         return runCatching {
-            if (!Shizuku.pingBinder() || Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+            if (!com.nudge.edge.plus.PrivilegedAccess.isAvailable) { // [nudge+] Shizuku or root
                 return false
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -109,7 +109,7 @@ class AppVolumeController(
                 isAccessible = true
             }
             val rawBinder = getServiceMethod.invoke(null, Context.AUDIO_SERVICE) as? IBinder ?: return false
-            val wrappedBinder = ShizukuBinderWrapper(rawBinder)
+            val wrappedBinder = com.nudge.edge.plus.PrivilegedAccess.systemServiceBinder(Context.AUDIO_SERVICE, rawBinder) ?: return false // [nudge+] Shizuku or root
 
             val stubClass = Class.forName("android.media.IAudioService\$Stub")
             val asInterfaceMethod = stubClass.getDeclaredMethod("asInterface", IBinder::class.java).apply {

@@ -37,8 +37,12 @@ data class ShizukuState(
 object ShizukuManager {
     private const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
     private const val REQUEST_CODE_PERMISSION = 1001
-    private const val ACCESSIBILITY_SERVICE_COMPONENT = "com.nudge.edge/com.nudge.edge.service.NudgeAccessibilityService"
-    private const val ACCESSIBILITY_SERVICE_SHORT = "com.nudge.edge/.service.NudgeAccessibilityService"
+    // [nudge+] built from the app's package name instead of a hardcoded "com.nudge.edge"
+    private var pkg = "com.nudge.edge"
+    private val ACCESSIBILITY_SERVICE_COMPONENT get() = "$pkg/${NudgeAccessibilityService::class.java.name}"
+    private val ACCESSIBILITY_SERVICE_SHORT get() =
+        android.content.ComponentName(pkg, NudgeAccessibilityService::class.java.name).flattenToShortString()
+    // [/nudge+]
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -55,6 +59,7 @@ object ShizukuManager {
     private var powerLongPressJob: Job? = null
 
     private var getEventJob: Job? = null
+    @Volatile private var getEventProcess: Process? = null // [nudge+] destroyed on stop (root keeps it alive otherwise)
 
     private val binderReceivedListener = Shizuku.OnBinderReceivedListener {
         checkStatus()
@@ -89,6 +94,8 @@ object ShizukuManager {
     fun init(context: Context) {
         if (initialized) return
         initialized = true
+        pkg = context.packageName // [nudge+] package name for shell commands
+        com.nudge.edge.plus.PrivilegedAccess.init(context) // [nudge+] Shizuku → root → none
 
         runCatching {
             Shizuku.addBinderReceivedListenerSticky(binderReceivedListener)
@@ -114,7 +121,7 @@ object ShizukuManager {
             if (!isInstalled) {
                 _status.value = ShizukuStatus.NOT_INSTALLED
                 _shizukuState.value = ShizukuState(isInstalled = false, isRunning = false, isPermissionGranted = false)
-                stopInputEventMonitoring()
+                if (!com.nudge.edge.plus.PrivilegedAccess.isRoot) stopInputEventMonitoring() // [nudge+] root keeps monitoring
                 return
             }
         }
@@ -122,7 +129,7 @@ object ShizukuManager {
         if (!Shizuku.pingBinder()) {
             _status.value = ShizukuStatus.NOT_RUNNING
             _shizukuState.value = ShizukuState(isInstalled = isInstalled, isRunning = false, isPermissionGranted = false)
-            stopInputEventMonitoring()
+            if (!com.nudge.edge.plus.PrivilegedAccess.isRoot) stopInputEventMonitoring() // [nudge+] root keeps monitoring
             return
         }
 
@@ -134,31 +141,26 @@ object ShizukuManager {
         } else {
             _status.value = ShizukuStatus.PERMISSION_REQUIRED
             _shizukuState.value = ShizukuState(isInstalled = true, isRunning = true, isPermissionGranted = false)
-            stopInputEventMonitoring()
+            if (!com.nudge.edge.plus.PrivilegedAccess.isRoot) stopInputEventMonitoring() // [nudge+] root keeps monitoring
         }
     }
 
-    fun isShizukuAvailable(): Boolean = runCatching {
-        Shizuku.pingBinder()
-    }.getOrDefault(false)
+    // [nudge+] both mean "privileged commands can run" (Shizuku or root), see PrivilegedAccess
+    fun isShizukuAvailable(): Boolean = com.nudge.edge.plus.PrivilegedAccess.isAvailable
 
-    fun hasShizukuPermission(): Boolean = runCatching {
-        Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
-    }.getOrDefault(false)
+    fun hasShizukuPermission(): Boolean = com.nudge.edge.plus.PrivilegedAccess.isAvailable
+    // [/nudge+]
 
     fun startInputEventMonitoring() {
         if (getEventJob?.isActive == true) return
-        if (!Shizuku.pingBinder() || Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) return
+        if (!com.nudge.edge.plus.PrivilegedAccess.isAvailable) return // [nudge+] Shizuku or root
 
         getEventJob = scope.launch(Dispatchers.IO) {
             runCatching {
-                val newProcessMethod = Shizuku::class.java.getDeclaredMethod(
-                    "newProcess",
-                    Array<String>::class.java,
-                    Array<String>::class.java,
-                    String::class.java
-                ).apply { isAccessible = true }
-                val process = newProcessMethod.invoke(null, arrayOf("sh", "-c", "getevent -ql"), null, null) as java.lang.Process
+                // [nudge+] Shizuku or root process
+                val process = com.nudge.edge.plus.PrivilegedAccess.newProcess("getevent -ql") ?: return@runCatching
+                getEventProcess = process
+                // [/nudge+]
                 val reader = BufferedReader(InputStreamReader(process.inputStream))
                 var line: String?
                 while (reader.readLine().also { line = it } != null) {
@@ -204,6 +206,8 @@ object ShizukuManager {
         powerLongPressJob = null
         getEventJob?.cancel()
         getEventJob = null
+        getEventProcess?.let { runCatching { it.destroy() } } // [nudge+] stop the getevent process too
+        getEventProcess = null // [nudge+]
         isPowerButtonPhysicallyDown = false
     }
 
@@ -240,6 +244,7 @@ object ShizukuManager {
     }
 
     fun runWithShizuku(context: Context, action: () -> Unit) {
+        if (com.nudge.edge.plus.PrivilegedAccess.runWithoutShizuku(context, action)) return // [nudge+] root when Shizuku isn't running
         if (!Shizuku.pingBinder()) {
             requestPermission(context)
             return
@@ -277,9 +282,9 @@ object ShizukuManager {
     fun grantBatteryOptimizationOnlyViaShizuku(context: Context, onComplete: (() -> Unit)? = null) {
         runWithShizuku(context) {
             scope.launch {
-                runCommand("dumpsys deviceidle whitelist +com.nudge.edge")
-                runCommand("cmd appops set com.nudge.edge RUN_IN_BACKGROUND allow")
-                runCommand("cmd appops set com.nudge.edge RUN_ANY_IN_BACKGROUND allow")
+                runCommand("dumpsys deviceidle whitelist +$pkg") // [nudge+] package name
+                runCommand("cmd appops set $pkg RUN_IN_BACKGROUND allow") // [nudge+] package name
+                runCommand("cmd appops set $pkg RUN_ANY_IN_BACKGROUND allow") // [nudge+] package name
                 withContext(Dispatchers.Main) {
                     onComplete?.invoke()
                 }
@@ -290,8 +295,8 @@ object ShizukuManager {
     fun grantDndAccessOnlyViaShizuku(context: Context, onComplete: (() -> Unit)? = null) {
         runWithShizuku(context) {
             scope.launch {
-                runCommand("cmd notification allow_dnd com.nudge.edge")
-                runCommand("cmd appops set com.nudge.edge ACCESS_NOTIFICATION_POLICY allow")
+                runCommand("cmd notification allow_dnd $pkg") // [nudge+] package name
+                runCommand("cmd appops set $pkg ACCESS_NOTIFICATION_POLICY allow") // [nudge+] package name
                 withContext(Dispatchers.Main) {
                     onComplete?.invoke()
                 }
@@ -302,8 +307,8 @@ object ShizukuManager {
     fun grantNotificationsOnlyViaShizuku(context: Context, onComplete: (() -> Unit)? = null) {
         runWithShizuku(context) {
             scope.launch {
-                runCommand("pm grant com.nudge.edge android.permission.POST_NOTIFICATIONS")
-                runCommand("cmd appops set com.nudge.edge POST_NOTIFICATION allow")
+                runCommand("pm grant $pkg android.permission.POST_NOTIFICATIONS") // [nudge+] package name
+                runCommand("cmd appops set $pkg POST_NOTIFICATION allow") // [nudge+] package name
                 withContext(Dispatchers.Main) {
                     onComplete?.invoke()
                 }
@@ -314,8 +319,8 @@ object ShizukuManager {
     fun grantPowerTriggerOnlyViaShizuku(context: Context, onComplete: (() -> Unit)? = null) {
         runWithShizuku(context) {
             scope.launch {
-                runCommand("settings put secure voice_interaction_service com.nudge.edge/com.nudge.edge.service.NudgeVoiceInteractionService")
-                runCommand("settings put secure assistant com.nudge.edge/com.nudge.edge.service.NudgeVoiceInteractionService")
+                runCommand("settings put secure voice_interaction_service $pkg/com.nudge.edge.service.NudgeVoiceInteractionService") // [nudge+] package name
+                runCommand("settings put secure assistant $pkg/com.nudge.edge.service.NudgeVoiceInteractionService") // [nudge+] package name
                 withContext(Dispatchers.Main) {
                     onComplete?.invoke()
                 }
@@ -331,17 +336,17 @@ object ShizukuManager {
         startInputEventMonitoring()
         scope.launch {
             val autoGrantCommands = listOf(
-                "pm grant com.nudge.edge android.permission.WRITE_SECURE_SETTINGS",
-                "pm grant com.nudge.edge android.permission.POST_NOTIFICATIONS",
-                "cmd notification allow_dnd com.nudge.edge",
-                "appops set com.nudge.edge ACCESS_NOTIFICATION_POLICY allow",
-                "settings put secure voice_interaction_service com.nudge.edge/com.nudge.edge.service.NudgeVoiceInteractionService",
-                "settings put secure assistant com.nudge.edge/com.nudge.edge.service.NudgeVoiceInteractionService",
-                "dumpsys deviceidle whitelist +com.nudge.edge",
-                "cmd deviceidle whitelist +com.nudge.edge",
-                "cmd appops set com.nudge.edge RUN_IN_BACKGROUND allow",
-                "cmd appops set com.nudge.edge RUN_ANY_IN_BACKGROUND allow",
-                "cmd appops set com.nudge.edge SYSTEM_ALERT_WINDOW allow"
+                "pm grant $pkg android.permission.WRITE_SECURE_SETTINGS", // [nudge+] package name
+                "pm grant $pkg android.permission.POST_NOTIFICATIONS", // [nudge+] package name
+                "cmd notification allow_dnd $pkg", // [nudge+] package name
+                "appops set $pkg ACCESS_NOTIFICATION_POLICY allow", // [nudge+] package name
+                "settings put secure voice_interaction_service $pkg/com.nudge.edge.service.NudgeVoiceInteractionService", // [nudge+] package name
+                "settings put secure assistant $pkg/com.nudge.edge.service.NudgeVoiceInteractionService", // [nudge+] package name
+                "dumpsys deviceidle whitelist +$pkg", // [nudge+] package name
+                "cmd deviceidle whitelist +$pkg", // [nudge+] package name
+                "cmd appops set $pkg RUN_IN_BACKGROUND allow", // [nudge+] package name
+                "cmd appops set $pkg RUN_ANY_IN_BACKGROUND allow", // [nudge+] package name
+                "cmd appops set $pkg SYSTEM_ALERT_WINDOW allow" // [nudge+] package name
             )
             for (cmd in autoGrantCommands) {
                 runCommand(cmd)
@@ -362,28 +367,9 @@ object ShizukuManager {
         }
     }
 
-    fun runCommand(cmd: String): String {
-        if (!Shizuku.pingBinder() || Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
-            return ""
-        }
-        return runCatching {
-            val newProcessMethod = Shizuku::class.java.getDeclaredMethod(
-                "newProcess",
-                Array<String>::class.java,
-                Array<String>::class.java,
-                String::class.java
-            ).apply { isAccessible = true }
-            val process = newProcessMethod.invoke(null, arrayOf("sh", "-c", cmd), null, null) as java.lang.Process
-            val reader = BufferedReader(InputStreamReader(process.inputStream))
-            val output = StringBuilder()
-            var line: String?
-            while (reader.readLine().also { line = it } != null) {
-                output.append(line).append("\n")
-            }
-            process.waitFor()
-            output.toString().trim()
-        }.getOrDefault("")
-    }
+    // [nudge+] Shizuku or root, see PrivilegedAccess
+    fun runCommand(cmd: String): String = com.nudge.edge.plus.PrivilegedAccess.run(cmd)
+    // [/nudge+]
 
     fun enableAccessibility(context: Context): Boolean {
 
@@ -398,7 +384,7 @@ object ShizukuManager {
             true
         }.getOrDefault(false)
 
-        if (Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
+        if (com.nudge.edge.plus.PrivilegedAccess.isAvailable) { // [nudge+] Shizuku or root
             val current = runCommand("settings get secure enabled_accessibility_services")
             if (!current.contains(ACCESSIBILITY_SERVICE_COMPONENT) && !current.contains(ACCESSIBILITY_SERVICE_SHORT)) {
                 val updated = if (current.isBlank() || current == "null") {
@@ -419,7 +405,7 @@ object ShizukuManager {
             val cr = context.contentResolver
             val existing = Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
             val remaining = existing.split(":")
-                .filterNot { it.contains("com.nudge.edge") }
+                .filterNot { it.contains(pkg) } // [nudge+] package name
                 .joinToString(":")
             Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, remaining)
             if (remaining.isBlank()) {
@@ -428,10 +414,10 @@ object ShizukuManager {
             true
         }.getOrDefault(false)
 
-        if (Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
+        if (com.nudge.edge.plus.PrivilegedAccess.isAvailable) { // [nudge+] Shizuku or root
             val current = runCommand("settings get secure enabled_accessibility_services")
             val remaining = current.split(":")
-                .filterNot { it.contains("com.nudge.edge") }
+                .filterNot { it.contains(pkg) } // [nudge+] package name
                 .joinToString(":")
             runCommand("settings put secure enabled_accessibility_services '$remaining'")
             if (remaining.isBlank()) {

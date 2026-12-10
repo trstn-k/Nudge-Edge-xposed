@@ -333,6 +333,7 @@ private fun ModesPermissionsHeader(
         }
 
         val shizukuStatusForDnd by ShizukuManager.status.collectAsState()
+        val privilegedMode by com.nudge.edge.plus.PrivilegedAccess.mode.collectAsState() // [nudge+] Shizuku or root
         PermissionItemCard(
             title = "Do Not Disturb Access",
             isGranted = hasDndPermission,
@@ -368,13 +369,13 @@ private fun ModesPermissionsHeader(
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                         Text(
-                            text = "Use Shizuku for DND",
+                            text = "Use Shizuku/root for DND", // [nudge+] Shizuku or root
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "When off, uses standard Android DND access; when on, toggles real system DND through Shizuku (recommended on Android 15+ and to avoid separate DND access permission).",
+                            text = "When off, uses standard Android DND access; when on, toggles real system DND through Shizuku or root (recommended on Android 15+ and to avoid separate DND access permission).", // [nudge+] Shizuku or root
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -382,25 +383,27 @@ private fun ModesPermissionsHeader(
                     Switch(
                         checked = settings.useShizukuForDnd,
                         onCheckedChange = { checked ->
-                            if (checked && shizukuStatusForDnd != ShizukuStatus.CONNECTED_AND_ACTIVE) {
-                                if (shizukuStatusForDnd == ShizukuStatus.PERMISSION_REQUIRED) {
-                                    ShizukuManager.requestPermission()
-                                } else {
-                                    Toast.makeText(
-                                        context,
-                                        "Shizuku is not running or authorized. Please start Shizuku first.",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                            // [nudge+] Shizuku or root: ask for whichever is possible
+                            if (checked && privilegedMode == com.nudge.edge.plus.PrivilegedAccess.Mode.NONE) {
+                                com.nudge.edge.plus.PrivilegedAccess.requestAccess(context) { granted ->
+                                    if (!granted && shizukuStatusForDnd != ShizukuStatus.PERMISSION_REQUIRED) {
+                                        Toast.makeText(
+                                            context,
+                                            "Neither Shizuku nor root is available. Start Shizuku or allow root first.",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
                                 }
                             }
+                            // [/nudge+]
                             repository.setUseShizukuForDnd(checked)
                         }
                     )
                 }
-                if (settings.useShizukuForDnd && shizukuStatusForDnd != ShizukuStatus.CONNECTED_AND_ACTIVE) {
+                if (settings.useShizukuForDnd && privilegedMode == com.nudge.edge.plus.PrivilegedAccess.Mode.NONE) { // [nudge+] warn only without both
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Warning: Shizuku status is \"${shizukuStatusForDnd.displayName}\". Shizuku must be running and authorized to toggle DND.",
+                        text = "Warning: no Shizuku or root (Shizuku: \"${shizukuStatusForDnd.displayName}\"). Shizuku or root is needed to toggle DND.", // [nudge+]
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )
@@ -479,7 +482,7 @@ private fun ModesPermissionsHeader(
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                         Text(
-                            text = "Use Shizuku for hold power button",
+                            text = "Use Shizuku/root for hold power button", // [nudge+] Shizuku or root
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -488,7 +491,7 @@ private fun ModesPermissionsHeader(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Captures long-press power via Shizuku if you prefer keeping Google Assistant or Gemini as your default digital assistant.",
+                            text = "Captures long-press power via Shizuku or root if you prefer keeping Google Assistant or Gemini as your default digital assistant.", // [nudge+] Shizuku or root
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1712,7 +1715,7 @@ internal fun CustomButtonScannerDialog( // [nudge+] used by ExtraButtonPopCard
 ) {
     var secondsLeft by remember { mutableStateOf(10) }
     var detectedTrigger by remember { mutableStateOf<HardwareKeyTrigger?>(null) }
-    val shizukuState by ShizukuManager.status.collectAsState()
+    val shizukuState = if (com.nudge.edge.plus.PrivilegedAccess.mode.collectAsState().value != com.nudge.edge.plus.PrivilegedAccess.Mode.NONE) ShizukuStatus.CONNECTED_AND_ACTIVE else ShizukuStatus.NOT_RUNNING // [nudge+] Shizuku or root
 
     DisposableEffect(shizukuState) {
         NudgeAccessibilityService.isScanningCustomButton = true
@@ -1796,7 +1799,7 @@ internal fun CustomButtonScannerDialog( // [nudge+] used by ExtraButtonPopCard
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "Tip: OEM-exclusive keys (like Motorola AI/Side key or Bixby) require Shizuku to be active so they can be captured via getevent.",
+                                text = "Tip: OEM-exclusive keys (like Motorola AI/Side key or Bixby) require Shizuku or root so they can be captured via getevent.", // [nudge+] Shizuku or root
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(10.dp)
@@ -1809,7 +1812,7 @@ internal fun CustomButtonScannerDialog( // [nudge+] used by ExtraButtonPopCard
                     val sourceLabel = if (trigger.source == TriggerSource.ACCESSIBILITY) {
                         "Accessibility (Standard)"
                     } else {
-                        "Shizuku getevent (Hardware evdev)"
+                        "getevent via Shizuku/root (Hardware evdev)" // [nudge+]
                     }
                     Text(
                         text = "Button Detected!",

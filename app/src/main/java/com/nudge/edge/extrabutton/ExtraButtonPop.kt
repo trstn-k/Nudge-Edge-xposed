@@ -44,7 +44,7 @@ import com.nudge.edge.model.NudgeSettings
 import com.nudge.edge.model.ScreenEdge
 import com.nudge.edge.model.customAccentColor
 import com.nudge.edge.model.resolvedEdgePopColor
-import com.nudge.edge.service.ShizukuManager
+import com.nudge.edge.plus.PrivilegedAccess
 import com.nudge.edge.ui.components.buildEdgePopPath
 import com.nudge.edge.ui.components.buildFlatTopEdgePopPath
 import com.nudge.edge.xposed.BackHookConfig
@@ -334,29 +334,29 @@ object ExtraButtonPop {
 /**
  * The ROM's own popup for the button is SystemUI's alert-slider dialog (TriStateUiControllerImpl). Its broadcast
  * receiver returns right away while Settings.System `alert_slider_notifications` is 0. Only shell/system may write
- * that key, so this goes through Shizuku; the value found before the first change is put back afterwards.
+ * that key, so this goes through Shizuku or root; the value found before the first change is put back afterwards.
  */
 object RomButtonPopup {
     private const val KEY = "alert_slider_notifications"
     private const val PREF_ORIGINAL = "popup_original"
 
-    /** Blocking Shizuku shell calls: call off the main thread. True when the setting now matches [hide]. */
+    /** Blocking Shizuku / root shell calls: call off the main thread. True when the setting now matches [hide]. */
     fun apply(context: Context, hide: Boolean): Boolean {
-        if (!ShizukuManager.hasShizukuPermission()) return false
+        if (!PrivilegedAccess.isAvailable) return false
         val prefs = ExtraButtonStore.prefs(context)
         return if (hide) {
             if (!prefs.contains(PREF_ORIGINAL)) {
                 val current = read() ?: return false
                 prefs.edit().putString(PREF_ORIGINAL, current).commit()
             }
-            ShizukuManager.runCommand("settings put system $KEY 0")
+            PrivilegedAccess.run("settings put system $KEY 0")
             read() == "0"
         } else {
             val original = prefs.getString(PREF_ORIGINAL, null)?.toIntOrNull()
             if (original == null) {
-                ShizukuManager.runCommand("settings delete system $KEY")
+                PrivilegedAccess.run("settings delete system $KEY")
             } else {
-                ShizukuManager.runCommand("settings put system $KEY $original")
+                PrivilegedAccess.run("settings put system $KEY $original")
             }
             val now = read() ?: return false
             val ok = if (original == null) now == "null" else now == original.toString()
@@ -365,8 +365,8 @@ object RomButtonPopup {
         }
     }
 
-    /** "null" when unset, null when Shizuku didn't answer. */
-    private fun read(): String? = ShizukuManager.runCommand("settings get system $KEY").trim().takeIf { it.isNotEmpty() }
+    /** "null" when unset, null when Shizuku / root didn't answer. */
+    private fun read(): String? = PrivilegedAccess.run("settings get system $KEY").trim().takeIf { it.isNotEmpty() }
 }
 
 private const val ICON_BUBBLE_DEPTH_DP = 32f

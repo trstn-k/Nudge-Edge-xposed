@@ -123,6 +123,10 @@ dependencies {
     // Back-gesture hook (com.nudge.edge.xposed): provided by the Xposed framework (Vector) at runtime.
     compileOnly("io.github.libxposed:api:102.0.0")
     // [/nudge+]
+    // [nudge+] root as an alternative to Shizuku (com.nudge.edge.plus.PrivilegedAccess)
+    implementation("com.github.topjohnwu.libsu:core:6.0.0")
+    implementation("com.github.topjohnwu.libsu:service:6.0.0")
+    // [/nudge+]
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)
     testImplementation("org.json:json:20240303")

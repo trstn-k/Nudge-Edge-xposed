@@ -929,18 +929,19 @@ fun SliderHudTab(
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "Control volume of currently playing apps individually (Requires Shizuku)",
+                                    text = "Control volume of currently playing apps individually (Requires Shizuku or root)", // [nudge+] Shizuku or root
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             Spacer(modifier = Modifier.width(12.dp))
+                            val plusContext = androidx.compose.ui.platform.LocalContext.current // [nudge+]
                             Switch(
                                 checked = settings.isPerAppVolumeEnabled,
                                 onCheckedChange = { enabled ->
                                     if (enabled) {
-                                        if (Shizuku.pingBinder() && Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
-                                            runCatching { Shizuku.requestPermission(1001) }
+                                        if (!com.nudge.edge.plus.PrivilegedAccess.isAvailable) { // [nudge+] Shizuku or root
+                                            com.nudge.edge.plus.PrivilegedAccess.requestAccess(plusContext) // [nudge+]
                                         }
                                     }
                                     repository.setIsPerAppVolumeEnabled(enabled)
@@ -1890,6 +1891,7 @@ fun SystemTab(
 
         var isCloakDialogOpen by remember { mutableStateOf(false) }
         val shizukuState by ShizukuManager.shizukuState.collectAsState()
+        val privilegedMode by com.nudge.edge.plus.PrivilegedAccess.mode.collectAsState() // [nudge+] Shizuku or root
 
         if (isCloakDialogOpen) {
             ManageCloakedAppsDialog(
@@ -1996,7 +1998,7 @@ fun SystemTab(
                         modifier = Modifier.weight(1f),
                         shape = CircleShape,
                         contentPadding = PaddingValues(vertical = 12.dp),
-                        enabled = !serviceActive && shizukuState.isRunning && shizukuState.isPermissionGranted
+                        enabled = !serviceActive && privilegedMode != com.nudge.edge.plus.PrivilegedAccess.Mode.NONE // [nudge+] Shizuku or root
                     ) {
                         Text(
                             text = "Auto Grant",
@@ -2109,7 +2111,7 @@ fun SystemTab(
                         modifier = Modifier.weight(1f),
                         shape = CircleShape,
                         contentPadding = PaddingValues(vertical = 12.dp),
-                        enabled = !isIgnoringBatteryOptimizations && shizukuState.isRunning && shizukuState.isPermissionGranted
+                        enabled = !isIgnoringBatteryOptimizations && privilegedMode != com.nudge.edge.plus.PrivilegedAccess.Mode.NONE // [nudge+] Shizuku or root
                     ) {
                         Text(
                             text = "Auto Grant",
@@ -2144,20 +2146,24 @@ fun SystemTab(
                     )
                     Column {
                         Text(
-                            text = "Shizuku Integration",
+                            text = "Shizuku / Root", // [nudge+] Shizuku or root
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = if (shizukuState.isRunning && shizukuState.isPermissionGranted) {
-                                "Connected & Active"
+                            // [nudge+] which one is in use
+                            text = if (privilegedMode == com.nudge.edge.plus.PrivilegedAccess.Mode.ROOT) {
+                                "Active · via root"
+                            } else if (shizukuState.isRunning && shizukuState.isPermissionGranted) {
+                                "Connected & Active · via Shizuku"
                             } else if (shizukuState.isRunning) {
+                            // [/nudge+]
                                 "Permission Required"
                             } else {
                                 "Not Running"
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (shizukuState.isRunning && shizukuState.isPermissionGranted) {
+                            color = if (privilegedMode != com.nudge.edge.plus.PrivilegedAccess.Mode.NONE) { // [nudge+] Shizuku or root
                                 MaterialTheme.colorScheme.primary
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
@@ -2166,7 +2172,7 @@ fun SystemTab(
                     }
                 }
 
-                if (!shizukuState.isRunning) {
+                if (!shizukuState.isRunning && privilegedMode != com.nudge.edge.plus.PrivilegedAccess.Mode.ROOT) { // [nudge+] not needed with root
                     Button(
                         onClick = { ShizukuManager.requestPermission(context) },
                         shape = CircleShape,
@@ -2185,8 +2191,9 @@ fun SystemTab(
                         Text("Grant Shizuku Permission", fontWeight = FontWeight.SemiBold)
                     }
                 }
+                com.nudge.edge.plus.UseRootButton(mode = privilegedMode) // [nudge+] root as the alternative
 
-                if (shizukuState.isRunning && shizukuState.isPermissionGranted) {
+                if (privilegedMode != com.nudge.edge.plus.PrivilegedAccess.Mode.NONE) { // [nudge+] Shizuku or root
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
                     Row(
@@ -2201,7 +2208,7 @@ fun SystemTab(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Grant system permissions automatically via Shizuku",
+                                text = "Grant system permissions automatically via Shizuku or root", // [nudge+] Shizuku or root
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -2264,7 +2271,7 @@ fun SystemTab(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Auto Keep-Alive via Shizuku",
+                                text = "Auto Keep-Alive via Shizuku/root", // [nudge+] Shizuku or root
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Bold
                             )
@@ -2295,7 +2302,7 @@ fun SystemTab(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Periodic health check via Shizuku binder",
+                                text = "Periodic health check via Shizuku/root", // [nudge+] Shizuku or root
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

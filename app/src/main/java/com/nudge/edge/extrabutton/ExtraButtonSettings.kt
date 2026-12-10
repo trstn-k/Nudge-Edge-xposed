@@ -34,8 +34,7 @@ import com.nudge.edge.data.SettingsRepository
 import com.nudge.edge.model.EdgeSide
 import com.nudge.edge.model.NudgeSettings
 import com.nudge.edge.model.TriggerSource
-import com.nudge.edge.service.ShizukuManager
-import com.nudge.edge.service.ShizukuStatus
+import com.nudge.edge.plus.PrivilegedAccess
 import com.nudge.edge.ui.settings.CustomButtonScannerDialog
 import com.nudge.edge.ui.settings.InlineStepperSlider
 import kotlinx.coroutines.Dispatchers
@@ -47,14 +46,14 @@ import kotlin.math.roundToInt
 fun ExtraButtonPopCard(settings: NudgeSettings, repository: SettingsRepository) {
     val context = LocalContext.current
     val config by remember { ExtraButtonStore.load(context) }.collectAsState()
-    val shizuku by ShizukuManager.status.collectAsState()
+    val privileged by PrivilegedAccess.mode.collectAsState()
     val popupHidden by ExtraButtonStore.popupHidden.collectAsState()
     var scanning by remember { mutableStateOf(false) }
 
-    // Icon mode replaces the ROM's own popup; everything else keeps it. Re-tried whenever Shizuku comes up.
+    // Icon mode replaces the ROM's own popup; everything else keeps it. Re-tried whenever Shizuku or root comes up.
     val wantPopupHidden = config.enabled && config.showIcons
-    LaunchedEffect(wantPopupHidden, popupHidden, shizuku) {
-        if (wantPopupHidden != popupHidden && shizuku == ShizukuStatus.CONNECTED_AND_ACTIVE) {
+    LaunchedEffect(wantPopupHidden, popupHidden, privileged) {
+        if (wantPopupHidden != popupHidden && privileged != PrivilegedAccess.Mode.NONE) {
             val ok = withContext(Dispatchers.IO) { RomButtonPopup.apply(context, hide = wantPopupHidden) }
             if (ok) ExtraButtonStore.setPopupHidden(context, wantPopupHidden)
         }
@@ -136,9 +135,9 @@ fun ExtraButtonPopCard(settings: NudgeSettings, repository: SettingsRepository) 
                         }
                         OutlinedButton(onClick = { scanning = true }) { Text("Detect") }
                     }
-                    if (shizuku != ShizukuStatus.CONNECTED_AND_ACTIVE) {
+                    if (privileged == PrivilegedAccess.Mode.NONE) {
                         Text(
-                            text = "Shizuku isn't active. If your ROM handles the button itself, Nudge only sees it through Shizuku.",
+                            text = "Neither Shizuku nor root is available. If your ROM handles the button itself, it can only be seen through Shizuku or root.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error
                         )
@@ -232,9 +231,9 @@ fun ExtraButtonPopCard(settings: NudgeSettings, repository: SettingsRepository) 
                     if (wantPopupHidden != popupHidden) {
                         Text(
                             text = if (wantPopupHidden) {
-                                "Your ROM's popup still shows: hiding it needs Shizuku"
+                                "Your ROM's popup still shows: hiding it needs Shizuku or root"
                             } else {
-                                "Your ROM's popup is still hidden: restoring it needs Shizuku"
+                                "Your ROM's popup is still hidden: restoring it needs Shizuku or root"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error

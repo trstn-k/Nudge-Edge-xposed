@@ -2,7 +2,7 @@ package com.nudge.edge.xposed
 
 import android.content.Context
 import android.content.Intent
-import com.nudge.edge.service.ShizukuManager
+import com.nudge.edge.plus.PrivilegedAccess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -13,7 +13,7 @@ import kotlinx.coroutines.withContext
  * Vector's manager usually runs "parasitically" inside com.android.shell; Vector's own action.sh opens it with
  * `am start -c <manager>.LAUNCH_MANAGER com.android.shell/.BugreportWarningActivity`, and Vector's system_server hook
  * redirects that intent (it matches on the category). That activity isn't exported, so the command needs shell rights
- * (Shizuku). Without Vector the same command would open the shell's bug-report warning, so it's only sent when the
+ * (Shizuku or root). Without Vector the same command would open the shell's bug-report warning, so it's only sent when the
  * Nudge hook has reported in at least once (= Vector is installed).
  */
 internal object VectorManager {
@@ -38,10 +38,10 @@ internal object VectorManager {
             }.isSuccess
             if (started) return Result.OPENED
         }
-        if (!frameworkSeen || !ShizukuManager.hasShizukuPermission()) return Result.MANUAL
+        if (!frameworkSeen || !PrivilegedAccess.isAvailable) return Result.MANUAL
         val output = withContext(Dispatchers.IO) {
             val categories = LAUNCH_CATEGORIES.joinToString(" ") { "-c $it" }
-            ShizukuManager.runCommand("am start $categories $HOST_ACTIVITY 2>&1")
+            PrivilegedAccess.run("am start $categories $HOST_ACTIVITY 2>&1")
         }
         return if (output.contains("Starting", ignoreCase = true) && !output.contains("Error", ignoreCase = true)) {
             Result.OPENED

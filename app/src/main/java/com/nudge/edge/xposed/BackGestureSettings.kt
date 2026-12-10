@@ -263,7 +263,7 @@ fun rememberBackGestureColorExtras(settings: NudgeSettings): ColorCardExtras {
     )
 }
 
-/** Settings tab, below Shizuku: is the hook loaded, can Nudge talk to it, debug log, System UI restart. */
+/** Settings tab, below Shizuku / Root: is the hook loaded, can Nudge talk to it, debug log, System UI restart. */
 @Composable
 fun VectorModuleCard(settings: NudgeSettings) {
     val context = LocalContext.current
@@ -354,11 +354,11 @@ fun VectorModuleCard(settings: NudgeSettings) {
             if (!granted) {
                 HintText(
                     "Nudge needs WRITE_SECURE_SETTINGS to send settings to System UI. " +
-                        "Without Shizuku: adb shell pm grant ${context.packageName} android.permission.WRITE_SECURE_SETTINGS"
+                        "Without Shizuku or root: adb shell pm grant ${context.packageName} android.permission.WRITE_SECURE_SETTINGS"
                 )
                 Button(
                     onClick = {
-                        BackHookStore.grantWithShizuku(context) { ok ->
+                        BackHookStore.grantPermission(context) { ok ->
                             toast(context, if (ok) "Permission granted" else "Grant failed")
                         }
                     },
@@ -366,7 +366,7 @@ fun VectorModuleCard(settings: NudgeSettings) {
                     modifier = Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(vertical = 12.dp)
                 ) {
-                    Text("Grant via Shizuku", fontWeight = FontWeight.SemiBold)
+                    Text("Grant via Shizuku/root", fontWeight = FontWeight.SemiBold)
                 }
             }
 
@@ -438,7 +438,7 @@ fun VectorModuleCard(settings: NudgeSettings) {
             title = { Text("Restart System UI manually") },
             text = {
                 Text(
-                    "$appName could not restart System UI (the module is not active yet and Shizuku is not available). " +
+                    "$appName could not restart System UI (the module is not active yet, and neither Shizuku nor root is available). " +
                         "Force-stop System UI from the Vector app ($appName module → scope list), or reboot the phone."
                 )
             },

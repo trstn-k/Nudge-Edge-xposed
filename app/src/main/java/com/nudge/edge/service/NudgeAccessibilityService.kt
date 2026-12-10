@@ -970,6 +970,7 @@ class NudgeAccessibilityService : AccessibilityService() {
             if (live.activeTarget != PreviewTarget.NONE) live.activeTarget else base
         }.stateIn(serviceScope, SharingStarted.Eagerly, settingsRepository.previewTarget.value)
 
+        com.nudge.edge.plus.PrivilegedAccess.init(this) // [nudge+] Shizuku → root → none
         volumeController = VolumeController(this)
         fineVolumeController = FineVolumeController(this)
         appVolumeController = AppVolumeController(this, audioManager)
@@ -1140,7 +1141,7 @@ class NudgeAccessibilityService : AccessibilityService() {
         }
 
         serviceScope.launch {
-            ShizukuManager.shizukuState.collect {
+            com.nudge.edge.plus.PrivilegedAccess.state.collect { // [nudge+] Shizuku or root (incl. root service ready)
                 if (::appVolumeController.isInitialized) {
                     appVolumeController.bindShizukuAudioService()
                     appVolumeController.refreshActiveApps()

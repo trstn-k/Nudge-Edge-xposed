@@ -45,7 +45,7 @@ class SystemVolumePanelSuppressor(private val context: Context) {
                 .getDeclaredMethod("getService", String::class.java)
                 .apply { isAccessible = true }
             val rawBinder = getServiceMethod.invoke(null, "statusbar") as? IBinder ?: return
-            val wrappedBinder = ShizukuBinderWrapper(rawBinder)
+            val wrappedBinder = com.nudge.edge.plus.PrivilegedAccess.systemServiceBinder("statusbar", rawBinder) ?: return // [nudge+] Shizuku or root
             val stubClass = Class.forName("com.android.internal.statusbar.IStatusBarService\$Stub")
             val asInterfaceMethod = stubClass
                 .getDeclaredMethod("asInterface", IBinder::class.java)
@@ -82,6 +82,6 @@ class SystemVolumePanelSuppressor(private val context: Context) {
     }
 
     private fun shizukuReady(): Boolean = runCatching {
-        Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+        com.nudge.edge.plus.PrivilegedAccess.isAvailable // [nudge+] Shizuku or root
     }.getOrDefault(false)
 }

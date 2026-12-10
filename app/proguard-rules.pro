@@ -9,3 +9,6 @@
 -keep class com.nudge.edge.xposed.BackHookModule { *; }
 -dontwarn io.github.libxposed.**
 # [/nudge+]
+# [nudge+] root service: libsu starts it by class name in the root process
+-keep class com.nudge.edge.plus.PlusRootService { <init>(); }
+# [/nudge+]

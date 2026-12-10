@@ -10,7 +10,7 @@ import android.provider.Settings
 import com.nudge.edge.model.NudgeSettings
 import com.nudge.edge.model.customAccentColor
 import com.nudge.edge.model.hudColors
-import com.nudge.edge.service.ShizukuManager
+import com.nudge.edge.plus.PrivilegedAccess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -116,7 +116,7 @@ enum class RestartOutcome {
     /** The hook got the command but System UI did not report back in time. */
     UNCONFIRMED,
 
-    /** Neither the hook nor Shizuku could do it: the user has to restart System UI or reboot. */
+    /** Neither the hook nor Shizuku / root could do it: the user has to restart System UI or reboot. */
     MANUAL
 }
 
@@ -174,14 +174,14 @@ internal object BackHookStore {
     }
 
     /**
-     * Grants WRITE_SECURE_SETTINGS through Shizuku. If Shizuku is not running or not yet allowed,
-     * this opens Shizuku / its permission prompt first; [onDone] runs once the grant was attempted.
+     * Grants WRITE_SECURE_SETTINGS through Shizuku or root. Without access yet, this asks for it first (Shizuku's
+     * permission prompt, or the root prompt); [onDone] runs once the grant was attempted.
      */
-    fun grantWithShizuku(context: Context, onDone: (Boolean) -> Unit) {
+    fun grantPermission(context: Context, onDone: (Boolean) -> Unit) {
         val appContext = context.applicationContext
-        ShizukuManager.runWithShizuku(appContext) {
+        PrivilegedAccess.runWithAccess(appContext) {
             Thread {
-                ShizukuManager.runCommand(
+                PrivilegedAccess.run(
                     "pm grant ${appContext.packageName} ${Manifest.permission.WRITE_SECURE_SETTINGS}"
                 )
                 val ok = hasWriteSecureSettings(appContext)
@@ -194,12 +194,12 @@ internal object BackHookStore {
     /**
      * Restarts System UI so Vector loads the installed Nudge hook code, without root:
      *  1. a running hook (v2+) restarts System UI itself when Nudge writes the restart command;
-     *  2. otherwise Shizuku (shell) crashes System UI with `am crash`, and the system starts it again;
+     *  2. otherwise Shizuku (shell) or root crashes System UI with `am crash`, and the system starts it again;
      *  3. otherwise the user has to do it (Vector or reboot).
      */
     suspend fun restartSystemUi(context: Context): RestartOutcome = withContext(Dispatchers.IO) {
         val hb = BackHookHeartbeat.parse(readGlobal(context, BackHookContract.KEY_HEARTBEAT))
-        val shizuku = ShizukuManager.hasShizukuPermission()
+        val shizuku = PrivilegedAccess.isAvailable
         val pidBefore = if (shizuku) systemUiPid() else null
         val hookCanRestart = hasWriteSecureSettings(context) && hb != null && hb.isFromCurrentBoot &&
             hb.hookVersion >= BackHookContract.MIN_VERSION_RESTART_COMMAND
@@ -216,7 +216,7 @@ internal object BackHookStore {
                 false
             }
             if (sent) {
-                // No Shizuku fallback after this point: crashing a System UI that is already restarting
+                // No Shizuku / root fallback after this point: crashing a System UI that is already restarting
                 // would only count towards the system's crash-loop rescue.
                 val outcome = awaitRestart(context, sentAt, pidBefore)
                 refreshHeartbeat(context)
@@ -226,7 +226,7 @@ internal object BackHookStore {
 
         if (shizuku) {
             val sentAt = System.currentTimeMillis()
-            ShizukuManager.runCommand("am crash ${BackHookContract.SYSTEMUI_PACKAGE}")
+            PrivilegedAccess.run("am crash ${BackHookContract.SYSTEMUI_PACKAGE}")
             val outcome = awaitRestart(context, sentAt, pidBefore)
             refreshHeartbeat(context)
             return@withContext if (outcome == RestartOutcome.RESTARTED) outcome else RestartOutcome.MANUAL
@@ -249,7 +249,7 @@ internal object BackHookStore {
     }
 
     private fun systemUiPid(): String? =
-        ShizukuManager.runCommand("pidof ${BackHookContract.SYSTEMUI_PACKAGE}").trim().takeIf { it.isNotEmpty() }
+        PrivilegedAccess.run("pidof ${BackHookContract.SYSTEMUI_PACKAGE}").trim().takeIf { it.isNotEmpty() }
 
     fun hasWriteSecureSettings(context: Context): Boolean =
         context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
