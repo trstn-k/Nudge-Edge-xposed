@@ -56,7 +56,7 @@ class NudgeKeepAliveService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Nudge Service Stability",
+                "${com.nudge.edge.plus.appName(this)} Service Stability", // [nudge+] app name from resources
                 NotificationManager.IMPORTANCE_MIN
             ).apply {
                 description = "Keeps overlay key interception responsive and stable across OEM battery managers."

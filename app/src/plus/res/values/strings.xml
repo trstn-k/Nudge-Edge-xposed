@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nudge+ (fork-only): user-facing name. Overrides src/main/res/values/strings.xml; code, packages and keys keep "Nudge". -->
+<resources>
+    <string name="app_name">Nudge+</string>
+    <string name="accessibility_service_description">Nudge+ listens exclusively to hardware volume button presses to display your custom bezel-blended edge pop and volume slider HUD without reading screen content.</string>
+    <string name="plus_module_description">Nudge+ back gesture: replaces System UI\'s back arrow with a Nudge-style edge pop. Scope: System UI.</string>
+</resources>

@@ -353,7 +353,7 @@ fun VectorModuleCard(settings: NudgeSettings) {
 
             if (!granted) {
                 HintText(
-                    "Nudge needs WRITE_SECURE_SETTINGS to send settings to System UI. " +
+                    "Nudge+ needs WRITE_SECURE_SETTINGS to send settings to System UI. " +
                         "Without Shizuku or root: adb shell pm grant ${context.packageName} android.permission.WRITE_SECURE_SETTINGS"
                 )
                 Button(
@@ -384,7 +384,7 @@ fun VectorModuleCard(settings: NudgeSettings) {
 
             ActionRow(
                 title = "Restart System UI",
-                subtitle = if (restarting) "Restarting…" else "Loads a newly installed Nudge version",
+                subtitle = if (restarting) "Restarting…" else "Loads a newly installed Nudge+ version",
                 button = "Restart",
                 enabled = !restarting,
                 onClick = { confirmRestart = true }
@@ -560,7 +560,7 @@ fun BackGestureLogDialog(onDismiss: () -> Unit) {
         confirmButton = {
             TextButton(onClick = {
                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                clipboard?.setPrimaryClip(ClipData.newPlainText("Nudge back-gesture log", text))
+                clipboard?.setPrimaryClip(ClipData.newPlainText("Nudge+ back-gesture log", text))
                 toast(context, "Log copied")
             }) { Text("Copy") }
         },

@@ -43,11 +43,11 @@ fun ForkLinkDialog(gate: ForkLinkGate) {
     AlertDialog(
         onDismissRequest = { gate.pending = null },
         icon = { Icon(imageVector = Icons.Rounded.ForkRight, contentDescription = null) },
-        title = { Text("You're using a fork of Nudge") },
+        title = { Text("Nudge+ is a fork of Nudge") },
         text = {
             Text(
-                "This build is a modified version of Nudge (custom colors and the Vector back-gesture " +
-                    "module). It is not made or supported by the original developer, so please report " +
+                "Nudge+ is a modified version of Nudge (custom colors, the Vector back-gesture module and " +
+                    "more). It is not made or supported by the original developer, so please report " +
                     "problems with it on the fork's page:\n\n${FORK_REPO_URL.removePrefix("https://")}\n\n" +
                     "You can still continue to the original Nudge."
             )

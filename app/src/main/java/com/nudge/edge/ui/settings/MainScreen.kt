@@ -238,7 +238,7 @@ fun MainScreen(
                 },
                 text = {
                     Text(
-                        text = "Turn on Nudge for volume button overlays.",
+                        text = "Turn on ${com.nudge.edge.plus.appName()} for volume button overlays.", // [nudge+] app name from resources
                         fontWeight = FontWeight.Normal,
                         maxLines = 1,
                         softWrap = false,

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nudge+ (fork-only): merged over src/main/AndroidManifest.xml. Vector/LSPosed show the application description
+     as the module description. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:description="@string/plus_module_description" />
+</manifest>

@@ -1,3 +1,13 @@
+<p align="center">
+  <img src="assets/NudgePlusIcon.png" alt="Nudge+ icon" width="128" height="128">
+</p>
+
+<h1 align="center">Nudge+</h1>
+
+<p align="center">
+  An unofficial fork of <a href="https://github.com/DarkAspect1/Nudge-Edge">Nudge</a>: custom colors, a Nudge-style back gesture and a few more extras.
+</p>
+
 > [!WARNING]
 > **This is an unofficial personal fork** of **[Nudge by DarkAspect1](https://github.com/DarkAspect1/Nudge-Edge)**. All credit for the original app goes to them, so please support the original project!
 >
@@ -14,8 +24,10 @@
   - Dark and Light Mode each keep their own palette.
 - **Follow System Theme:** a switch under Light Mode that lets the system decide between Dark and Light Mode.
 - **Nudge-style back gesture** (Xposed module): replaces System UI's floating back arrow with an edge pop in the same shape and colors as Nudge's pops. Turn it on in the Edge Pop tab and adjust depth, height, chevron and glow in the Slider HUD tab.
-- **Vector Module card** (Settings tab): module status, one-tap permission grant via Shizuku, a **back-gesture debug log** with a copy button, and a System UI restart button (no root needed).
-- **Fork notice:** the links in "About Nudge" first remind you that this is a fork.
+- **Vector Module card** (Settings tab): module status, one-tap permission grant via Shizuku or root, a **back-gesture debug log** with a copy button, and a System UI restart button (no root needed).
+- **Extra button pop** (Edge Pop tab): an edge pop for an extra hardware button (made for the OnePlus 15 Plus Key), with an icon per press type, chosen from a searchable icon picker.
+- **Root as an alternative to Shizuku:** everything that uses Shizuku also works with root (Settings → Shizuku / Root → *Use root*).
+- **Fork notice:** the links in "About Nudge+" first remind you that this is a fork.
 
 **Back-gesture requirements:**
 
@@ -23,16 +35,16 @@
 - [Vector](https://github.com/JingMatrix/Vector) or another Xposed framework with the modern libxposed API 101+ (only tested with Vector)
 - Module scope: **System UI**
 - Gesture navigation
-- `WRITE_SECURE_SETTINGS` for Nudge, so it can send settings to System UI: one tap in Settings → Vector Module (via Shizuku), or `adb shell pm grant com.nudge.edge android.permission.WRITE_SECURE_SETTINGS`
+- `WRITE_SECURE_SETTINGS` for Nudge+, so it can send settings to System UI: one tap in Settings → Vector Module (via Shizuku or root), or `adb shell pm grant com.nudge.edge android.permission.WRITE_SECURE_SETTINGS`
 
-All other Nudge features work without root, just like in the original app.
+All other features work without root, just like in the original app.
 
 ## Install
 
 1. **Uninstall the original Nudge first.** This build is signed with a different key, so it can't update over it (your Nudge settings are reset).
 2. Download the APK from [Releases](https://github.com/trstn-k/Nudge-Edge-xposed/releases) and install it.
-3. Open Nudge and enable its accessibility service (Shizuku can do this for you).
-4. *Optional, for the back gesture:* enable the Nudge module in Vector with **System UI** as scope, then reboot. In Nudge, open Settings → Vector Module → *Grant via Shizuku*, then switch on **Back Gesture Pop** in the Edge Pop tab.
+3. Open Nudge+ and enable its accessibility service (Shizuku can do this for you).
+4. *Optional, for the back gesture:* enable the Nudge+ module in Vector with **System UI** as scope, then reboot. In Nudge+, open Settings → Vector Module → *Grant via Shizuku*, then switch on **Back Gesture Pop** in the Edge Pop tab.
 
 ## Credits
 

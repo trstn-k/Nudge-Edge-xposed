@@ -2585,7 +2585,7 @@ fun SystemTab(
                     }
                     Column {
                         Text(
-                            text = "About Nudge",
+                            text = "About ${com.nudge.edge.plus.appName()}", // [nudge+] app name from resources
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,

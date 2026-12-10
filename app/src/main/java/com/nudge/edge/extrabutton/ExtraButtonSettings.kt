@@ -391,8 +391,8 @@ private fun TriggerIconRow(
 
 /** What a press type does: a Nudge panel assigned in the Actions tab, or whatever the ROM maps to the button. */
 private fun triggerActionLabel(trigger: ExtraButtonTrigger, settings: NudgeSettings): String = when {
-    settings.enableDndToggle && settings.dndTrigger == trigger.hardwareTrigger -> "Nudge: DND / Silent panel"
-    settings.enableActionsPanel && settings.modesTrigger == trigger.hardwareTrigger -> "Nudge: Actions panel"
+    settings.enableDndToggle && settings.dndTrigger == trigger.hardwareTrigger -> "Nudge+: DND / Silent panel"
+    settings.enableActionsPanel && settings.modesTrigger == trigger.hardwareTrigger -> "Nudge+: Actions panel"
     else -> "Your ROM's action"
 }
 

@@ -53,8 +53,14 @@ android {
     // [nudge+] fork-only resources (name, icons, branding) live in src/plus/res; build-type source sets
     // override src/main/res, so upstream resources stay untouched and no task names change.
     sourceSets {
-        getByName("debug") { res.srcDir("src/plus/res") }
-        getByName("release") { res.srcDir("src/plus/res") }
+        getByName("debug") {
+            res.srcDir("src/plus/res")
+            manifest.srcFile("src/plus/AndroidManifest.xml")
+        }
+        getByName("release") {
+            res.srcDir("src/plus/res")
+            manifest.srcFile("src/plus/AndroidManifest.xml")
+        }
     }
     // [/nudge+]
 

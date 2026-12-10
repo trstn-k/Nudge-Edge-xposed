@@ -446,7 +446,7 @@ private fun ModesPermissionsHeader(
             isGranted = isAssistantConfigured,
             grantedText = "Configured",
             deniedText = "Not Configured",
-            description = "Assign Nudge as Digital Assistant to trigger overlays on Long-Press Power.",
+            description = "Assign ${com.nudge.edge.plus.appName()} as Digital Assistant to trigger overlays on Long-Press Power.", // [nudge+] app name from resources
             buttonText = if (isAssistantConfigured) "Configure Assistant" else "Set Up Assistant",
             onClick = {
                 val intent = Intent(Settings.ACTION_VOICE_INPUT_SETTINGS).apply {

@@ -98,7 +98,7 @@ fun DevicePreviewHeader(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "Nudge",
+            text = com.nudge.edge.plus.appName(), // [nudge+] app name from resources
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
