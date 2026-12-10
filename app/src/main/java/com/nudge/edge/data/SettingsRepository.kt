@@ -1,10 +1,10 @@
 package com.nudge.edge.data
 
-import android.content.ComponentCallbacks
+import android.content.ComponentCallbacks // [nudge+] theme + custom colors
 import android.content.Context
-import android.content.res.Configuration
+import android.content.res.Configuration // [nudge+] theme + custom colors
 import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.MutablePreferences // [nudge+] theme + custom colors
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -34,11 +34,11 @@ import com.nudge.edge.model.deserializeNudgeMenuApps
 import com.nudge.edge.model.serializeNudgeMenuApps
 import com.nudge.edge.model.deserializeCustomModes
 import com.nudge.edge.model.serializeCustomModes
-import com.nudge.edge.model.ColorPalette
+import com.nudge.edge.model.ColorPalette // [nudge+] theme + custom colors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.asCoroutineDispatcher // [nudge+] theme + custom colors
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,7 +47,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import java.util.concurrent.Executors
+import java.util.concurrent.Executors // [nudge+] theme + custom colors
 
 private val Context.nudgeDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "nudge_preferences"
@@ -57,7 +57,7 @@ class SettingsRepository private constructor(context: Context) {
 
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val colorWriteDispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+    private val colorWriteDispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher() // [nudge+] theme + custom colors
 
     private object Keys {
         val POP_EDGE_SIDE = stringPreferencesKey("pop_edge_side")
@@ -91,12 +91,14 @@ class SettingsRepository private constructor(context: Context) {
         val HUD_EDGE_INSET_DP = floatPreferencesKey("hud_edge_inset_dp")
         val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
         val LIGHT_MODE = booleanPreferencesKey("light_mode")
+        // [nudge+] theme + custom colors
         val FOLLOW_SYSTEM_THEME = booleanPreferencesKey("follow_system_theme")
         val ADVANCED_COLORS = booleanPreferencesKey("advanced_colors")
         // Dark palette keeps the original key names; until the light palette is first saved it mirrors the dark one.
         val DARK_PALETTE = PaletteKeys(prefix = "")
         val LIGHT_PALETTE = PaletteKeys(prefix = "light_")
         val LIGHT_PALETTE_SAVED = booleanPreferencesKey("light_palette_saved")
+        // [/nudge+]
         val LAST_PROMPTED_ACCESSIBILITY_VERSION = intPreferencesKey("last_prompted_accessibility_version")
 
         val ENABLE_DND_TOGGLE = booleanPreferencesKey("enable_dnd_toggle")
@@ -235,6 +237,7 @@ class SettingsRepository private constructor(context: Context) {
     private var previewClearJob: Job? = null
 
     init {
+        // [nudge+] theme + custom colors
         // With "Follow system theme" on, track the system's dark theme while Nudge runs (app + accessibility service).
         appContext.registerComponentCallbacks(object : ComponentCallbacks {
             override fun onConfigurationChanged(newConfig: Configuration) {
@@ -247,6 +250,7 @@ class SettingsRepository private constructor(context: Context) {
             @Deprecated("Deprecated in Java")
             override fun onLowMemory() = Unit
         })
+        // [/nudge+]
         scope.launch {
             appContext.nudgeDataStore.data
                 .distinctUntilChanged()
@@ -261,8 +265,10 @@ class SettingsRepository private constructor(context: Context) {
 
     private fun mapPreferences(prefs: Preferences): NudgeSettings {
         val defaults = NudgeSettings()
+        // [nudge+] theme + custom colors
         val followSystemTheme = prefs[Keys.FOLLOW_SYSTEM_THEME] ?: defaults.followSystemTheme
         val darkPalette = readPalette(prefs, Keys.DARK_PALETTE)
+        // [/nudge+]
         return NudgeSettings(
             isEdgePopMasterEnabled = prefs[Keys.IS_EDGE_POP_MASTER_ENABLED] ?: defaults.isEdgePopMasterEnabled,
             popEdgeSide = prefs[Keys.POP_EDGE_SIDE]?.let {
@@ -376,6 +382,7 @@ class SettingsRepository private constructor(context: Context) {
             dndPanelHapticsEnabled = prefs[Keys.DND_PANEL_HAPTICS_ENABLED] ?: defaults.dndPanelHapticsEnabled,
             actionsPanelHapticsEnabled = prefs[Keys.ACTIONS_PANEL_HAPTICS_ENABLED] ?: defaults.actionsPanelHapticsEnabled,
             nudgeHapticsEnabled = prefs[Keys.NUDGE_HAPTICS_ENABLED] ?: defaults.nudgeHapticsEnabled,
+            // [nudge+] theme + custom colors
             followSystemTheme = followSystemTheme,
             lightMode = if (followSystemTheme) isSystemLightTheme() else prefs[Keys.LIGHT_MODE] ?: defaults.lightMode,
             // Per-slot colors from before the simple/advanced split stay active: start in advanced mode.
@@ -386,6 +393,7 @@ class SettingsRepository private constructor(context: Context) {
             } else {
                 darkPalette
             },
+            // [/nudge+]
 
             audioMixerPopupWidthDp = NudgeSettings.clampAudioMixerPopupWidth(
                 prefs[Keys.AUDIO_MIXER_POPUP_WIDTH_DP] ?: defaults.audioMixerPopupWidthDp
@@ -907,7 +915,7 @@ class SettingsRepository private constructor(context: Context) {
     }
 
     fun setLightMode(enabled: Boolean) {
-        if (_settings.value.followSystemTheme) return // the system decides; the switch is disabled
+        if (_settings.value.followSystemTheme) return // the system decides; the switch is disabled // [nudge+] theme + custom colors
         if (_settings.value.lightMode == enabled) return
         _settings.value = _settings.value.copy(lightMode = enabled)
         scope.launch {
@@ -915,6 +923,7 @@ class SettingsRepository private constructor(context: Context) {
         }
     }
 
+    // [nudge+] theme + custom colors
     // ---- Theme + custom colors -------------------------------------------------------------
     // Colors are edited in the palette of the active theme (Dark or Light Mode). null = stock color.
     // Every change writes the complete color state, in order, on a single thread.
@@ -1027,6 +1036,7 @@ class SettingsRepository private constructor(context: Context) {
         put(keys.iconOnFill, palette.hudIconOnFillColor)
         put(keys.edgePop, palette.edgePopColor)
     }
+    // [/nudge+]
 
     fun markAccessibilityPromptHandled(versionCode: Int) {
         if (_lastPromptedAccessibilityVersion.value >= versionCode) return
@@ -2146,7 +2156,7 @@ class SettingsRepository private constructor(context: Context) {
     }
 
     companion object {
-        private const val COLOR_PREVIEW_MS = 2500L
+        private const val COLOR_PREVIEW_MS = 2500L // [nudge+] theme + custom colors
 
         @Volatile
         private var instance: SettingsRepository? = null
@@ -2159,6 +2169,7 @@ class SettingsRepository private constructor(context: Context) {
     }
 }
 
+// [nudge+] theme + custom colors
 /** DataStore keys of one [ColorPalette]. */
 private class PaletteKeys(prefix: String) {
     val base = intPreferencesKey("${prefix}base_color")
@@ -2170,3 +2181,4 @@ private class PaletteKeys(prefix: String) {
     val iconOnFill = intPreferencesKey("${prefix}hud_icon_on_fill_color")
     val edgePop = intPreferencesKey("${prefix}edge_pop_color")
 }
+// [/nudge+]

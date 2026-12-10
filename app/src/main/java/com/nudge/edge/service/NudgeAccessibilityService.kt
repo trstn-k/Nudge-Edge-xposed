@@ -110,7 +110,7 @@ import com.nudge.edge.model.PersistentNudge
 import com.nudge.edge.model.PersistentNudgeAction
 import com.nudge.edge.model.PreviewTarget
 import com.nudge.edge.model.ScreenEdge
-import com.nudge.edge.model.hudColors
+import com.nudge.edge.model.hudColors // [nudge+] custom colors
 import com.nudge.edge.model.TriggerSource
 import com.nudge.edge.model.toScreenEdge
 import com.nudge.edge.ui.components.ActionsPanelOverlay
@@ -575,7 +575,8 @@ class NudgeAccessibilityService : AccessibilityService() {
     @Volatile
     private var ringNormalizedVolume = 0.5f
 
-    // Fork: ring / notification / alarm levels for the mixer. They used to be read only when the mixer
+    // [nudge+] mixer: keep ring/notification/alarm levels current
+    // ring / notification / alarm levels for the mixer. They used to be read only when the mixer
     // recomposed (in practice: when media volume changed), so those pills looked stuck after a change.
     private data class MixerStreamLevels(val ring: Float? = null, val notification: Float? = null, val alarm: Float? = null)
 
@@ -589,6 +590,7 @@ class NudgeAccessibilityService : AccessibilityService() {
             alarm = fine?.readSystemNormalizedVolume(AudioManager.STREAM_ALARM)
         )
     }
+    // [/nudge+]
 
     private fun isDialerApp(packageName: String): Boolean {
         if (packageName.isBlank()) return false
@@ -755,13 +757,13 @@ class NudgeAccessibilityService : AccessibilityService() {
                 if (dndActiveModeTypeState.value == DndModeType.SILENT_RING || effectiveSettingsState.value.dndModeType == DndModeType.SILENT_RING) {
                     dndState.value = (newRinger != AudioManager.RINGER_MODE_NORMAL)
                 }
-                refreshMixerStreamLevels()
+                refreshMixerStreamLevels() // [nudge+] mixer: keep ring/notification/alarm levels current
                 return
             }
             if (action != "android.media.VOLUME_CHANGED_ACTION") return
             val streamType = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1)
             if (streamType < 0) return
-            if (streamType != AudioManager.STREAM_MUSIC) refreshMixerStreamLevels()
+            if (streamType != AudioManager.STREAM_MUSIC) refreshMixerStreamLevels() // [nudge+] mixer: keep ring/notification/alarm levels current
             val osNewValue = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE", -1)
 
             audioScope?.launch {
@@ -985,7 +987,7 @@ class NudgeAccessibilityService : AccessibilityService() {
             }
         }
 
-        com.nudge.edge.extrabutton.ExtraButtonPop.start(this, serviceScope)
+        com.nudge.edge.extrabutton.ExtraButtonPop.start(this, serviceScope) // [nudge+] extra button pop
 
         ShizukuManager.onCustomHardwareKeyEvent = { dev, scan, isDown, name ->
             val settings = effectiveSettingsState.value
@@ -993,7 +995,7 @@ class NudgeAccessibilityService : AccessibilityService() {
                 (settings.customButtonLabel.isNotBlank() && name != null && (name.equals(settings.customButtonLabel, ignoreCase = true) || name.removePrefix("KEY_").equals(settings.customButtonLabel, ignoreCase = true)))
             if (matches) {
                 serviceScope.launch(Dispatchers.Main) {
-                    com.nudge.edge.extrabutton.ExtraButtonPop.onButton(isDown, settings.popAutoHideMs)
+                    com.nudge.edge.extrabutton.ExtraButtonPop.onButton(isDown, settings.popAutoHideMs) // [nudge+] extra button pop
                     val now = SystemClock.uptimeMillis()
                     val customLongAssigned = isTriggerAssigned(HardwareTrigger.CUSTOM_BTN_LONG, settings)
                     val customDoubleAssigned = isTriggerAssigned(HardwareTrigger.CUSTOM_BTN_DOUBLE, settings)
@@ -1519,11 +1521,13 @@ class NudgeAccessibilityService : AccessibilityService() {
             val customLongAssigned = isTriggerAssigned(HardwareTrigger.CUSTOM_BTN_LONG, currentSettings)
             val customDoubleAssigned = isTriggerAssigned(HardwareTrigger.CUSTOM_BTN_DOUBLE, currentSettings)
             val customSingleAssigned = isTriggerAssigned(HardwareTrigger.CUSTOM_BTN_SINGLE, currentSettings)
+            // [nudge+] extra button pop
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                 com.nudge.edge.extrabutton.ExtraButtonPop.onButton(isDown = true, popAutoHideMs = currentSettings.popAutoHideMs)
             } else if (event.action == KeyEvent.ACTION_UP) {
                 com.nudge.edge.extrabutton.ExtraButtonPop.onButton(isDown = false, popAutoHideMs = currentSettings.popAutoHideMs)
             }
+            // [/nudge+]
 
             when (event.action) {
                 KeyEvent.ACTION_DOWN -> {
@@ -1573,8 +1577,10 @@ class NudgeAccessibilityService : AccessibilityService() {
                     }
                 }
             }
-            // Fork: if no Nudge action uses the button, let it through so the ROM's own mapping still works.
+            // [nudge+] extra button: unassigned key goes to the ROM
+            // if no Nudge action uses the button, let it through so the ROM's own mapping still works.
             return if (customLongAssigned || customDoubleAssigned || customSingleAssigned) true else super.onKeyEvent(event)
+            // [/nudge+]
         }
 
         if (keyCode != KeyEvent.KEYCODE_VOLUME_UP && keyCode != KeyEvent.KEYCODE_VOLUME_DOWN) {
@@ -2577,7 +2583,7 @@ class NudgeAccessibilityService : AccessibilityService() {
         runCatching { displayManager.unregisterDisplayListener(displayListener) }
         runCatching { cameraManager.unregisterAvailabilityCallback(cameraAvailabilityCallback) }
         runCatching { cameraManager.unregisterTorchCallback(torchCallback) }
-        com.nudge.edge.extrabutton.ExtraButtonPop.stop()
+        com.nudge.edge.extrabutton.ExtraButtonPop.stop() // [nudge+] extra button pop
         runCatching { Shizuku.removeBinderReceivedListener(shizukuBinderReceivedListener) }
         runCatching { Shizuku.removeRequestPermissionResultListener(shizukuPermissionResultListener) }
         if (::volumeController.isInitialized) {
@@ -3395,11 +3401,13 @@ class NudgeAccessibilityService : AccessibilityService() {
                 snapHidePower = suppressPowerPop
             )
 
+            // [nudge+] extra button pop
             com.nudge.edge.extrabutton.ExtraButtonPopOverlay(
                 settings = settings,
                 rotation = rotation,
                 allowed = popAllowed && settings.isEdgePopMasterEnabled
             )
+            // [/nudge+]
 
             val isNudgeVisible by isPersistentNudgeVisible.collectAsState()
             val hiddenNudgeId by activeNudgePanelTriggerId.collectAsState()
@@ -3684,7 +3692,7 @@ class NudgeAccessibilityService : AccessibilityService() {
                                 volumeSliderBlur = latestSettings.volumeSliderBlur,
                                 pillBlurDp = latestSettings.volumeSliderPillBlurDp,
                                 lightMode = latestSettings.lightMode,
-                                colors = latestSettings.hudColors(),
+                                colors = latestSettings.hudColors(), // [nudge+] custom colors
                                 onVolumeScrub = { frac ->
                                     alongsideScrubFraction = frac
                                     appVolumeController.setAppVolume(primaryApp.uid, frac)
@@ -3739,7 +3747,7 @@ class NudgeAccessibilityService : AccessibilityService() {
                             volumeSliderBlur = latestSettings.volumeSliderBlur,
                             pillBlurDp = latestSettings.volumeSliderPillBlurDp,
                             lightMode = latestSettings.lightMode,
-                            colors = latestSettings.hudColors(),
+                            colors = latestSettings.hudColors(), // [nudge+] custom colors
                             onVolumeScrub = { fraction ->
                                 applyTargetActiveStreamFraction(fraction, latestSettings)
                             },
@@ -3820,7 +3828,7 @@ class NudgeAccessibilityService : AccessibilityService() {
                                 volumeSliderBlur = latestSettings.volumeSliderBlur,
                                 pillBlurDp = latestSettings.volumeSliderPillBlurDp,
                                 lightMode = latestSettings.lightMode,
-                                colors = latestSettings.hudColors(),
+                                colors = latestSettings.hudColors(), // [nudge+] custom colors
                                 onVolumeScrub = { frac ->
                                     alongsideScrubFraction = frac
                                     appVolumeController.setAppVolume(primaryApp.uid, frac)
@@ -3902,7 +3910,7 @@ class NudgeAccessibilityService : AccessibilityService() {
                                 volumeSliderBlur = latestSettings.volumeSliderBlur,
                                 pillBlurDp = latestSettings.volumeSliderPillBlurDp,
                                 lightMode = latestSettings.lightMode,
-                                colors = latestSettings.hudColors(),
+                                colors = latestSettings.hudColors(), // [nudge+] custom colors
                                 onVolumeScrub = { fraction ->
                                     applyTargetActiveStreamFraction(fraction, latestSettings)
                                 },
@@ -4014,7 +4022,7 @@ class NudgeAccessibilityService : AccessibilityService() {
                                 volumeSliderBlur = latestSettings.volumeSliderBlur,
                                 pillBlurDp = latestSettings.volumeSliderPillBlurDp,
                                 lightMode = latestSettings.lightMode,
-                                colors = latestSettings.hudColors(),
+                                colors = latestSettings.hudColors(), // [nudge+] custom colors
                                 onVolumeScrub = { fraction ->
                                     applyTargetActiveStreamFraction(fraction, latestSettings)
                                 },
@@ -4163,12 +4171,12 @@ class NudgeAccessibilityService : AccessibilityService() {
                 } else 100
                 val previewTarget by effectivePreviewTargetState.collectAsState()
                 val isMixerVisible = isOpen || previewTarget == PreviewTarget.AUDIO_MIXER || previewTarget == PreviewTarget.MIXER
-                val mixerLevels by mixerStreamLevels.collectAsState()
+                val mixerLevels by mixerStreamLevels.collectAsState() // [nudge+] mixer: keep ring/notification/alarm levels current
 
                 LaunchedEffect(isMixerVisible) {
                     if (isMixerVisible) {
                         while (isActive) {
-                            refreshMixerStreamLevels()
+                            refreshMixerStreamLevels() // [nudge+] mixer: keep ring/notification/alarm levels current
                             appVolumeController.refreshActiveApps()
                             delay(500L)
                         }
@@ -4209,11 +4217,13 @@ class NudgeAccessibilityService : AccessibilityService() {
                         },
                         onStreamScrubStateChanged = { _, isScrubbing ->
                             hudScrubbing = isScrubbing
-                            if (!isScrubbing) refreshMixerStreamLevels()
+                            if (!isScrubbing) refreshMixerStreamLevels() // [nudge+] mixer: keep ring/notification/alarm levels current
                         },
+                        // [nudge+] mixer: keep ring/notification/alarm levels current
                         ringFractionExternal = mixerLevels.ring,
                         notificationFractionExternal = mixerLevels.notification,
                         alarmFractionExternal = mixerLevels.alarm,
+                        // [/nudge+]
                         isVisible = isMixerVisible,
                         isHoldingVolUpAtMax = isHoldingVolUpAtMax.collectAsState().value,
                         isHoldingVolDownAtMin = isHoldingVolDownAtMin.collectAsState().value,
@@ -4262,7 +4272,7 @@ class NudgeAccessibilityService : AccessibilityService() {
                         pillTransparency = latestSettings.volumeSliderPillTransparency,
                         volumeSliderBlur = latestSettings.volumeSliderBlur,
                         pillBlurDp = latestSettings.volumeSliderPillBlurDp,
-                        colors = latestSettings.hudColors(),
+                        colors = latestSettings.hudColors(), // [nudge+] custom colors
                         onAppVolumeChanged = { uid, fraction ->
                             appVolumeController.setAppVolume(uid, fraction)
                         }

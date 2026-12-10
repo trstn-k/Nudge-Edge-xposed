@@ -50,6 +50,14 @@ android {
         }
     }
 
+    // [nudge+] fork-only resources (name, icons, branding) live in src/plus/res; build-type source sets
+    // override src/main/res, so upstream resources stay untouched and no task names change.
+    sourceSets {
+        getByName("debug") { res.srcDir("src/plus/res") }
+        getByName("release") { res.srcDir("src/plus/res") }
+    }
+    // [/nudge+]
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -111,8 +119,10 @@ dependencies {
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
     implementation("org.lsposed.hiddenapibypass:hiddenapibypass:4.3")
+    // [nudge+] libxposed API for the Vector module
     // Back-gesture hook (com.nudge.edge.xposed): provided by the Xposed framework (Vector) at runtime.
     compileOnly("io.github.libxposed:api:102.0.0")
+    // [/nudge+]
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)
     testImplementation("org.json:json:20240303")

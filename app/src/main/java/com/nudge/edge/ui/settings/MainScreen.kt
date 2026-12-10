@@ -59,7 +59,7 @@ import com.nudge.edge.model.LivePreviewController
 import com.nudge.edge.model.NudgeSettings
 import com.nudge.edge.model.PreviewTarget
 import com.nudge.edge.model.ScreenEdge
-import com.nudge.edge.model.hudColors
+import com.nudge.edge.model.hudColors // [nudge+] custom colors (preview)
 import com.nudge.edge.model.toScreenEdge
 import com.nudge.edge.ui.components.ActionsPanelOverlay
 import com.nudge.edge.ui.components.DndSilentBezelOverlay
@@ -214,7 +214,7 @@ fun MainScreen(
                 pillTransparency = settings.volumeSliderPillTransparency,
                 volumeSliderBlur = settings.volumeSliderBlur,
                 pillBlurDp = settings.volumeSliderPillBlurDp,
-                colors = settings.hudColors(),
+                colors = settings.hudColors(), // [nudge+] custom colors (preview)
                 onMusicFractionChanged = onVolumeFractionUpdated,
                 onOpenSettings = { localModalVisible = false },
                 onDismiss = {
@@ -475,7 +475,7 @@ private fun LocalFallbackEdgePreviewLayer(
                     volumeSliderFluidityPercent = settings.volumeSliderFluidityPercent,
                     pillTransparency = settings.volumeSliderPillTransparency,
                     pillBlurDp = settings.volumeSliderPillBlurDp,
-                    colors = settings.hudColors(),
+                    colors = settings.hudColors(), // [nudge+] custom colors (preview)
                     onVolumeScrub = onScrubFraction,
                     onScrubStateChanged = onScrubStateChanged,
                     onOpenMenu = onOpenMenu,

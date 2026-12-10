@@ -79,7 +79,7 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import com.nudge.edge.model.HudColors
+import com.nudge.edge.model.HudColors // [nudge+] custom colors (slider HUD)
 import com.nudge.edge.model.ScreenEdge
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -90,10 +90,12 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
+// [nudge+] custom colors (slider HUD)
 private val HudBluetoothRed = Color(0xFFFF453A)
 
 /** Applies an animation alpha on top of the color's own (user-chosen) alpha. */
 private fun Color.withAlphaFactor(factor: Float): Color = copy(alpha = alpha * factor)
+// [/nudge+]
 
 private const val SLOPE_ANGLE_RAD = 75.0 * PI / 180.0
 private val SLOPE_SIN = sin(SLOPE_ANGLE_RAD).toFloat()
@@ -496,7 +498,7 @@ fun VolumeSliderHud(
     volumeSliderBlur: Float = 0f,
     pillBlurDp: Float = 0f,
     lightMode: Boolean = false,
-    colors: HudColors? = null,
+    colors: HudColors? = null, // [nudge+] custom colors (slider HUD)
     isMuteAllSounds: Boolean = false,
     isThin: Boolean = false,
     thinHudEdgeInsetDp: Float = 6f,
@@ -1076,12 +1078,14 @@ fun VolumeSliderHud(
                 0f,
                 minOf(pillW, pillSpan) * 0.5f
             )
+            // [nudge+] custom colors (slider HUD)
             val palette = colors ?: HudColors.stock(lightMode)
             val effectiveHousingColor = Color(palette.housing)
             val effectiveFillColor = Color(palette.fill)
             val trackColor = Color(palette.track)
             val iconOnTrackColor = Color(palette.icon)
             val iconOnFillColor = Color(palette.iconOnFill)
+            // [/nudge+]
             val cutoutThicknessPx = cutoutThicknessDp.dp.toPx()
             val bezelPadPx = (HUD_CUTOUT_BEZEL_PAD_DP * (1f - floatProgress) + animatedInsetDp).dp.toPx()
             val innerPadPx = HUD_CUTOUT_INNER_PAD_DP.dp.toPx()
@@ -1133,7 +1137,7 @@ fun VolumeSliderHud(
                         )
                         drawPath(
                             path = housingPath,
-                            color = effectiveHousingColor.withAlphaFactor(notchAlpha)
+                            color = effectiveHousingColor.withAlphaFactor(notchAlpha) // [nudge+] custom colors (slider HUD)
                         )
                     }
                     drawPath(
@@ -1169,7 +1173,7 @@ fun VolumeSliderHud(
                     }
                 }
 
-                drawPath(path = pillPath, color = trackColor.withAlphaFactor(effectiveUnfilledAlpha))
+                drawPath(path = pillPath, color = trackColor.withAlphaFactor(effectiveUnfilledAlpha)) // [nudge+] custom colors (slider HUD)
                 if (blurRadiusPx > 0 && !isRuntimeBlurActive) {
                     drawPath(
                         path = pillPath,
@@ -1184,7 +1188,7 @@ fun VolumeSliderHud(
                 clipPath(pillPath) {
                     if (displayedFraction > 0.002f) {
                         drawRect(
-                            color = effectiveFillColor.withAlphaFactor(fillAlpha),
+                            color = effectiveFillColor.withAlphaFactor(fillAlpha), // [nudge+] custom colors (slider HUD)
                             topLeft = Offset(pillLeft, fillTop),
                             size = Size(pillW, pillBottom - fillTop)
                         )
@@ -1203,8 +1207,10 @@ fun VolumeSliderHud(
                         val counterText = "$counterSteps"
                         val counterTextSize = (pillW * 0.32f).coerceIn(10.dp.toPx(), 13.dp.toPx())
                         val counterCenterY = pillTop + minOf(pillW * 0.45f, 18.dp.toPx())
+                        // [nudge+] custom colors (slider HUD)
                         val speakerColorDark = (if (isBluetoothConnected) HudBluetoothRed else iconOnTrackColor).withAlphaFactor(iconAlpha)
                         val speakerColorWhite = (if (isBluetoothConnected) HudBluetoothRed else iconOnFillColor).withAlphaFactor(iconAlpha)
+                        // [/nudge+]
                         if (fillTop > pillTop) {
                             clipRect(pillLeft, pillTop, pillRight, fillTop) {
                                 if (showVolumeCounter) {
@@ -1213,7 +1219,7 @@ fun VolumeSliderHud(
                                             isAntiAlias = true
                                             textAlign = android.graphics.Paint.Align.CENTER
                                             textSize = counterTextSize
-                                            color = iconOnTrackColor.withAlphaFactor(iconAlpha).toArgb()
+                                            color = iconOnTrackColor.withAlphaFactor(iconAlpha).toArgb() // [nudge+] custom colors (slider HUD)
                                             typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
                                         }
                                         val baseline = counterCenterY - (textPaint.descent() + textPaint.ascent()) / 2f
@@ -1252,7 +1258,7 @@ fun VolumeSliderHud(
                                             isAntiAlias = true
                                             textAlign = android.graphics.Paint.Align.CENTER
                                             textSize = counterTextSize
-                                            color = iconOnFillColor.withAlphaFactor(iconAlpha).toArgb()
+                                            color = iconOnFillColor.withAlphaFactor(iconAlpha).toArgb() // [nudge+] custom colors (slider HUD)
                                             typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
                                         }
                                         val baseline = counterCenterY - (textPaint.descent() + textPaint.ascent()) / 2f
@@ -1331,7 +1337,7 @@ fun VolumeSliderHud(
                         )
                         drawPath(
                             path = housingPath,
-                            color = effectiveHousingColor.withAlphaFactor(notchAlpha)
+                            color = effectiveHousingColor.withAlphaFactor(notchAlpha) // [nudge+] custom colors (slider HUD)
                         )
                     }
                     drawPath(
@@ -1367,7 +1373,7 @@ fun VolumeSliderHud(
                     }
                 }
 
-                drawPath(path = pillPath, color = trackColor.withAlphaFactor(effectiveUnfilledAlpha))
+                drawPath(path = pillPath, color = trackColor.withAlphaFactor(effectiveUnfilledAlpha)) // [nudge+] custom colors (slider HUD)
                 if (blurRadiusPx > 0 && !isRuntimeBlurActive) {
                     drawPath(
                         path = pillPath,
@@ -1382,7 +1388,7 @@ fun VolumeSliderHud(
                 clipPath(pillPath) {
                     if (displayedFraction > 0.002f) {
                         drawRect(
-                            color = effectiveFillColor.withAlphaFactor(fillAlpha),
+                            color = effectiveFillColor.withAlphaFactor(fillAlpha), // [nudge+] custom colors (slider HUD)
                             topLeft = Offset(pillLeft, pillTop),
                             size = Size(fillRight - pillLeft, pillW)
                         )
@@ -1401,8 +1407,10 @@ fun VolumeSliderHud(
                         val counterText = "$counterSteps"
                         val counterTextSize = (pillW * 0.32f).coerceIn(10.dp.toPx(), 13.dp.toPx())
                         val counterCenterX = pillRight - minOf(pillW * 0.45f, 18.dp.toPx())
+                        // [nudge+] custom colors (slider HUD)
                         val speakerColorDark = (if (isBluetoothConnected) HudBluetoothRed else iconOnTrackColor).withAlphaFactor(iconAlpha)
                         val speakerColorWhite = (if (isBluetoothConnected) HudBluetoothRed else iconOnFillColor).withAlphaFactor(iconAlpha)
+                        // [/nudge+]
                         if (fillRight > pillLeft) {
                             clipRect(pillLeft, pillTop, fillRight, pillBottom) {
                                 if (showVolumeCounter) {
@@ -1411,7 +1419,7 @@ fun VolumeSliderHud(
                                             isAntiAlias = true
                                             textAlign = android.graphics.Paint.Align.CENTER
                                             textSize = counterTextSize
-                                            color = iconOnFillColor.withAlphaFactor(iconAlpha).toArgb()
+                                            color = iconOnFillColor.withAlphaFactor(iconAlpha).toArgb() // [nudge+] custom colors (slider HUD)
                                             typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
                                         }
                                         val baseline = pillCenterY - (textPaint.descent() + textPaint.ascent()) / 2f
@@ -1450,7 +1458,7 @@ fun VolumeSliderHud(
                                             isAntiAlias = true
                                             textAlign = android.graphics.Paint.Align.CENTER
                                             textSize = counterTextSize
-                                            color = iconOnTrackColor.withAlphaFactor(iconAlpha).toArgb()
+                                            color = iconOnTrackColor.withAlphaFactor(iconAlpha).toArgb() // [nudge+] custom colors (slider HUD)
                                             typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
                                         }
                                         val baseline = pillCenterY - (textPaint.descent() + textPaint.ascent()) / 2f

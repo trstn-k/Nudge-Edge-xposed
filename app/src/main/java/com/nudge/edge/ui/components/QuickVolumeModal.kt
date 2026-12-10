@@ -113,12 +113,13 @@ import androidx.compose.ui.util.lerp
 import com.nudge.edge.data.FineVolumeController
 import com.nudge.edge.data.VolumeController
 import com.nudge.edge.model.ScreenEdge
-import com.nudge.edge.model.HudColors
+import com.nudge.edge.model.HudColors // [nudge+] custom colors (mixer)
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+// [nudge+] custom colors (mixer) (upstream lines removed here)
 private val VerticalIconOffGray = Color(0xFF7D7D82)
 private val BluetoothRed = Color(0xFFFF453A)
 
@@ -402,8 +403,10 @@ fun QuickVolumeModal(
     isHoldingVolDownAtMin: Boolean = false,
     pillTransparency: Int = 0,
     volumeSliderBlur: Float = 0f,
+    // [nudge+] custom colors (mixer)
     pillBlurDp: Float = 0f,
     colors: HudColors? = null
+    // [/nudge+]
 ) {
     val coroutineScope = rememberCoroutineScope()
     val expansionProgress = remember { Animatable(if (isVisible) 1f else 0f) }
@@ -459,8 +462,10 @@ fun QuickVolumeModal(
     }
 
     val transFraction = (pillTransparency / 100f).coerceIn(0f, 1f)
+    // [nudge+] custom colors (mixer)
     val palette = colors ?: HudColors.stock(lightMode)
     val containerColor = Color(palette.housing)
+    // [/nudge+]
     val titleColor = if (lightMode) Color(0xFF1C1C1E) else Color.White
     val labelColor = if (lightMode) Color(0xFF1C1C1E).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.90f)
     val percentColor = if (lightMode) Color(0xFF636366) else Color.White.copy(alpha = 0.62f)
@@ -1075,7 +1080,7 @@ fun QuickVolumeModal(
                         }
                         canvas.nativeCanvas.drawPath(housingPath.asAndroidPath(), shadowPaint)
                     }
-                    drawPath(housingPath, containerColor)
+                    drawPath(housingPath, containerColor) // [nudge+] custom colors (mixer)
 
                     if (pillTransparency > 0 || volumeSliderBlur > 0f) {
                         val pillHPx = effectivePillHeightDp.dp.toPx()
@@ -1161,7 +1166,7 @@ fun QuickVolumeModal(
                                 pillBlurDp = pillBlurDp,
                                 isModalVisible = isVisible || animFraction > 0.005f,
                                 lightMode = lightMode,
-                                colors = palette,
+                                colors = palette, // [nudge+] custom colors (mixer)
                                 onIconTap = channel.onIconTap,
                                 onValueChange = channel.onValueChange,
                                 onScrubStateChanged = { scrubbing ->
@@ -1297,7 +1302,7 @@ fun QuickVolumeModal(
                                 pillBlurDp = pillBlurDp,
                                 isModalVisible = isVisible || animFraction > 0.005f,
                                 lightMode = lightMode,
-                                colors = palette,
+                                colors = palette, // [nudge+] custom colors (mixer)
                                 onIconTap = channel.onIconTap,
                                 onValueChange = channel.onValueChange,
                                 onScrubStateChanged = { scrubbing ->
@@ -1403,7 +1408,7 @@ private fun VerticalStreamPill(
     pillBlurDp: Float = 0f,
     isModalVisible: Boolean = true,
     lightMode: Boolean = false,
-    colors: HudColors = HudColors.stock(lightMode),
+    colors: HudColors = HudColors.stock(lightMode), // [nudge+] custom colors (mixer)
     onIconTap: () -> Unit,
     onValueChange: (Float) -> Unit,
     onScrubStateChanged: ((Boolean) -> Unit)? = null,
@@ -1635,7 +1640,7 @@ private fun VerticalStreamPill(
                 }
             }
 
-            drawPath(path = pillPath, color = Color(colors.track).let { it.copy(alpha = it.alpha * effectiveUnfilledAlpha) })
+            drawPath(path = pillPath, color = Color(colors.track).let { it.copy(alpha = it.alpha * effectiveUnfilledAlpha) }) // [nudge+] custom colors (mixer)
             if (blurRadiusPx > 0 && !isRuntimeBlurActive) {
                 drawPath(
                     path = pillPath,
@@ -1672,7 +1677,7 @@ private fun VerticalStreamPill(
             clipPath(pillPath) {
                 if (clamped > 0.002f) {
                     drawRect(
-                        color = Color(colors.fill),
+                        color = Color(colors.fill), // [nudge+] custom colors (mixer)
                         topLeft = Offset(0f, fillTop),
                         size = Size(pillW, pillH - fillTop)
                     )
@@ -1680,7 +1685,7 @@ private fun VerticalStreamPill(
 
                 if (fillTop > 0f) {
                     clipRect(0f, 0f, pillW, fillTop) {
-                        val onUnfilledColor = Color(colors.icon)
+                        val onUnfilledColor = Color(colors.icon) // [nudge+] custom colors (mixer)
                         val tintColor = iconTintOverride ?: if (isMuted) VerticalIconOffGray else onUnfilledColor
                         drawIntoCanvas { canvas ->
                             val textPaint = android.graphics.Paint().apply {
@@ -1745,7 +1750,7 @@ private fun VerticalStreamPill(
 
                 if (fillTop < pillH) {
                     clipRect(0f, fillTop, pillW, pillH) {
-                        val onFillColor = Color(colors.iconOnFill)
+                        val onFillColor = Color(colors.iconOnFill) // [nudge+] custom colors (mixer)
                         val tintColor = if (isMuted) VerticalIconOffGray else onFillColor
                         drawIntoCanvas { canvas ->
                             val textPaint = android.graphics.Paint().apply {

@@ -23,7 +23,7 @@ import com.nudge.edge.model.EdgeOrientationMapper
 import com.nudge.edge.model.EdgePopStyle
 import com.nudge.edge.model.NudgeSettings
 import com.nudge.edge.model.ScreenEdge
-import com.nudge.edge.model.resolvedEdgePopColor
+import com.nudge.edge.model.resolvedEdgePopColor // [nudge+] custom edge-pop color
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -445,7 +445,7 @@ fun EdgePopStripOverlay(
     }
 
     Canvas(modifier = modifier.fillMaxSize().graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)) {
-        val popColor = Color(settings.resolvedEdgePopColor)
+        val popColor = Color(settings.resolvedEdgePopColor) // [nudge+] custom edge-pop color
         val isVertical = screenEdge == ScreenEdge.LEFT || screenEdge == ScreenEdge.RIGHT
         val axisLen = if (isVertical) size.height else size.width
         val volSpreadPx = settings.popHeightDp.dp.toPx()
@@ -539,7 +539,7 @@ fun EdgePopStripOverlay(
                         screenEdge = screenEdge
                     )
                 }
-                drawPath(path = scratchPath, color = popColor)
+                drawPath(path = scratchPath, color = popColor) // [nudge+] custom edge-pop color
             }
         } else {
             val gapPx = abs(upCenterPx - downCenterPx) - volSpreadPx
@@ -559,7 +559,7 @@ fun EdgePopStripOverlay(
                     secondProtrusionPx = downP,
                     screenEdge = screenEdge
                 )
-                drawPath(path = scratchPath, color = popColor)
+                drawPath(path = scratchPath, color = popColor) // [nudge+] custom edge-pop color
             } else {
                 if (upP > 0.25f) {
                     drawSinglePopAtCenter(
@@ -569,8 +569,10 @@ fun EdgePopStripOverlay(
                         centerPx = upCenterPx,
                         spreadPx = volSpreadPx,
                         protrusionPx = upP,
+                        // [nudge+] custom edge-pop color
                         screenEdge = screenEdge,
                         color = popColor
+                        // [/nudge+]
                     )
                 }
                 if (downP > 0.25f) {
@@ -581,8 +583,10 @@ fun EdgePopStripOverlay(
                         centerPx = downCenterPx,
                         spreadPx = volSpreadPx,
                         protrusionPx = downP,
+                        // [nudge+] custom edge-pop color
                         screenEdge = screenEdge,
                         color = popColor
+                        // [/nudge+]
                     )
                 }
             }
@@ -595,8 +599,10 @@ fun EdgePopStripOverlay(
                     centerPx = powerCenterPx,
                     spreadPx = powerSpreadPx,
                     protrusionPx = powerProtrusionPx,
+                    // [nudge+] custom edge-pop color
                     screenEdge = screenEdge,
                     color = popColor
+                    // [/nudge+]
                 )
             }
         }
@@ -760,8 +766,10 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSinglePopAtCent
     centerPx: Float,
     spreadPx: Float,
     protrusionPx: Float,
+    // [nudge+] custom edge-pop color
     screenEdge: ScreenEdge,
     color: Color
+    // [/nudge+]
 ) {
     val startPx = centerPx - spreadPx * 0.5f
     when (screenEdge) {
@@ -775,7 +783,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSinglePopAtCent
                     protrusionPx = protrusionPx,
                     screenEdge = screenEdge
                 )
-                drawPath(path = path, color = color)
+                drawPath(path = path, color = color) // [nudge+] custom edge-pop color
             }
         }
 
@@ -789,7 +797,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSinglePopAtCent
                     protrusionPx = protrusionPx,
                     screenEdge = screenEdge
                 )
-                drawPath(path = path, color = color)
+                drawPath(path = path, color = color) // [nudge+] custom edge-pop color
             }
         }
     }

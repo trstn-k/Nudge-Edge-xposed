@@ -33,6 +33,7 @@ google-services.json
 # Android Profiling
 *.hprof
 
+# [nudge+] fork: local files
 # Personal fork: reference APKs and test builds
 ref/
 out/
@@ -40,4 +41,6 @@ out/
 # Personal working notes (kept local)
 CLAUDE.md
 PLAN.md
+NEXT-TASKS.md
 docs/
+# [/nudge+]

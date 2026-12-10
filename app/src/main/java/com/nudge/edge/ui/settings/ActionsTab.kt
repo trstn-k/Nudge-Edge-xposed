@@ -1705,7 +1705,7 @@ private fun HowToUseActionsCard() {
 }
 
 @Composable
-internal fun CustomButtonScannerDialog(
+internal fun CustomButtonScannerDialog( // [nudge+] used by ExtraButtonPopCard
     currentButtonLabel: String? = null,
     onDismiss: () -> Unit,
     onButtonDetected: (HardwareKeyTrigger) -> Unit
@@ -1732,9 +1732,11 @@ internal fun CustomButtonScannerDialog(
                 detectedTrigger = trigger
             }
         }
-        // Fork: remember the service's listener and put it back afterwards; clearing it stopped the
+        // [nudge+] keep the service's key listener after the dialog
+        // remember the service's listener and put it back afterwards; clearing it stopped the
         // custom button from working over Shizuku until Nudge restarted.
         val previousListener = ShizukuManager.onCustomHardwareKeyEvent
+        // [/nudge+]
         if (shizukuState == ShizukuStatus.CONNECTED_AND_ACTIVE) {
             ShizukuManager.onCustomHardwareKeyEvent = shizukuListener
         }
@@ -1742,7 +1744,7 @@ internal fun CustomButtonScannerDialog(
             NudgeAccessibilityService.isScanningCustomButton = false
             NudgeAccessibilityService.onCustomButtonScanned = null
             if (ShizukuManager.onCustomHardwareKeyEvent == shizukuListener) {
-                ShizukuManager.onCustomHardwareKeyEvent = previousListener
+                ShizukuManager.onCustomHardwareKeyEvent = previousListener // [nudge+] keep the service's key listener after the dialog
             }
         }
     }

@@ -301,6 +301,7 @@ data class NudgeSettings(
     val nudgeHapticsEnabled: Boolean = true,
     val lightMode: Boolean = false,
 
+    // [nudge+] theme + custom colors
     // lightMode is the effective theme; with followSystemTheme it tracks the system's dark theme setting.
     val followSystemTheme: Boolean = false,
 
@@ -308,6 +309,7 @@ data class NudgeSettings(
     val advancedColors: Boolean = false,
     val darkPalette: ColorPalette = ColorPalette(),
     val lightPalette: ColorPalette = ColorPalette(),
+    // [/nudge+]
 
     val audioMixerPopupWidthDp: Float = 228f,
     val audioMixerPopupHeightDp: Float = 250f,
