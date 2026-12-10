@@ -29,8 +29,9 @@ object BackHookContract {
      * 7: a second package-ready call (other class loader) no longer overwrites an active status with "not supported".
      * 8: brightness pop spans the full screen width and stays put (only the bar level moves).
      * 9: brightness pop corner correction (`brcorner`, auto = the display's corner radius) with visible edge flares.
+     * 10: `brcauto` + negative corner correction, pop depth (`brpop`), "below the status bar" pop grows from under it.
      */
-    const val HOOK_VERSION = 9
+    const val HOOK_VERSION = 10
 
     /** First hook version that understands [KEY_COMMAND]. */
     const val MIN_VERSION_RESTART_COMMAND = 2
@@ -169,8 +170,8 @@ object BrightnessSwipeContract {
     /** First hook version with the brightness swipe. */
     const val MIN_HOOK_VERSION = 5
 
-    /** First hook version that knows every current brightness option (6: `brtake`/`brcover`, 9: `brcorner`). */
-    const val OPTIONS_HOOK_VERSION = 9
+    /** First hook version that knows every current brightness option (6: `brtake`/`brcover`, 10: corner + depth). */
+    const val OPTIONS_HOOK_VERSION = 10
 }
 
 /**
@@ -196,18 +197,22 @@ data class BrightnessSwipeConfig(
     val takeover: Float = 1f,
     /** True: the pill sits over the status bar. False: just below it, so the finger doesn't cover it. */
     val coverStatusBar: Boolean = false,
+    /** Corner correction: true = the side curves start at the display's corner radius ("Match screen corners"). */
+    val cornerAuto: Boolean = true,
     /**
-     * Corner correction: how far the full-width pop stays in from each side, so it clears the screen's rounded
-     * corners and its edge flare is visible like on the other pops. [AUTO_CORNER_INSET] = the display's corner radius.
+     * Manual corner correction (when [cornerAuto] is off): where the side curves leave the edge, measured from each
+     * screen side. Negative values start them outside the screen.
      */
-    val cornerInsetDp: Float = AUTO_CORNER_INSET
+    val cornerInsetDp: Float = 0f,
+    /** How deep the pop itself is, measured from its edge (screen top, or the bottom of the status bar). */
+    val popDepthDp: Float = DEFAULT_POP_DEPTH_DP
 ) {
-    val isAutoCornerInset: Boolean get() = cornerInsetDp < 0f
 
     fun serialize(): String =
         "br=${if (enabled) 1 else 0};brlen=$lengthDp;brth=$thicknessDp;brsens=$sensitivity;" +
             "brdzl=$deadZoneLeftDp;brdzr=$deadZoneRightDp;brhide=$hideDelayMs;brlock=${if (onLockScreen) 1 else 0};" +
-            "brtake=$takeover;brcover=${if (coverStatusBar) 1 else 0};brcorner=$cornerInsetDp"
+            "brtake=$takeover;brcover=${if (coverStatusBar) 1 else 0};" +
+            "brcauto=${if (cornerAuto) 1 else 0};brcorner=$cornerInsetDp;brpop=$popDepthDp"
 
     fun sanitized(): BrightnessSwipeConfig = copy(
         lengthDp = lengthDp.coerceIn(MIN_LENGTH_DP, MAX_LENGTH_DP),
@@ -217,7 +222,8 @@ data class BrightnessSwipeConfig(
         deadZoneRightDp = deadZoneRightDp.coerceIn(0f, MAX_DEAD_ZONE_DP),
         hideDelayMs = hideDelayMs.coerceIn(MIN_HIDE_DELAY_MS, MAX_HIDE_DELAY_MS),
         takeover = takeover.coerceIn(MIN_TAKEOVER, MAX_TAKEOVER),
-        cornerInsetDp = if (cornerInsetDp < 0f) AUTO_CORNER_INSET else cornerInsetDp.coerceAtMost(MAX_CORNER_INSET_DP)
+        cornerInsetDp = cornerInsetDp.coerceIn(MIN_CORNER_INSET_DP, MAX_CORNER_INSET_DP),
+        popDepthDp = popDepthDp.coerceIn(MIN_POP_DEPTH_DP, MAX_POP_DEPTH_DP)
     )
 
     companion object {
@@ -235,8 +241,11 @@ data class BrightnessSwipeConfig(
         const val MAX_HIDE_DELAY_MS = 4000
         const val MIN_TAKEOVER = 0.5f
         const val MAX_TAKEOVER = 2f
-        const val AUTO_CORNER_INSET = -1f
+        const val MIN_CORNER_INSET_DP = -24f
         const val MAX_CORNER_INSET_DP = 80f
+        const val DEFAULT_POP_DEPTH_DP = 40f
+        const val MIN_POP_DEPTH_DP = 24f
+        const val MAX_POP_DEPTH_DP = 96f
 
         fun parse(map: Map<String, String>): BrightnessSwipeConfig {
             val d = BrightnessSwipeConfig()
@@ -251,7 +260,11 @@ data class BrightnessSwipeConfig(
                 onLockScreen = map["brlock"] == "1",
                 takeover = map["brtake"]?.toFloatOrNull() ?: d.takeover,
                 coverStatusBar = map["brcover"] == "1",
-                cornerInsetDp = map["brcorner"]?.toFloatOrNull() ?: d.cornerInsetDp
+                // Hook-version-9 apps sent no brcauto and brcorner=-1 for "auto".
+                cornerAuto = map["brcauto"]?.let { it == "1" } ?: ((map["brcorner"]?.toFloatOrNull() ?: -1f) < 0f),
+                cornerInsetDp = map["brcorner"]?.toFloatOrNull()
+                    ?.takeIf { map.containsKey("brcauto") || it >= 0f } ?: d.cornerInsetDp,
+                popDepthDp = map["brpop"]?.toFloatOrNull() ?: d.popDepthDp
             ).sanitized()
         }
     }

@@ -159,12 +159,16 @@ fun BrightnessSwipePage() {
             PlusNote("Swipes that start this close to a screen corner are left to System UI.")
         }
 
-        SectionHeader("Slider")
+        SectionHeader("Pop & slider")
         PlusCard {
             BrightnessPositionChooser(
                 coverStatusBar = config.coverStatusBar,
                 onChange = { cover -> update { it.copy(coverStatusBar = cover) } }
             )
+            DpStepper(
+                "Pop depth", config.popDepthDp,
+                BrightnessSwipeConfig.MIN_POP_DEPTH_DP..BrightnessSwipeConfig.MAX_POP_DEPTH_DP, 2f
+            ) { v -> update { it.copy(popDepthDp = v) } }
             DpStepper(
                 "Slider length", config.lengthDp,
                 BrightnessSwipeConfig.MIN_LENGTH_DP..BrightnessSwipeConfig.MAX_LENGTH_DP, 10f
@@ -173,7 +177,10 @@ fun BrightnessSwipePage() {
                 "Slider thickness", config.thicknessDp,
                 BrightnessSwipeConfig.MIN_THICKNESS_DP..BrightnessSwipeConfig.MAX_THICKNESS_DP, 2f
             ) { v -> update { it.copy(thicknessDp = v) } }
-            PlusNote("The pop always spans the whole screen width and stays put; length and thickness only size the brightness bar inside it.")
+            PlusNote(
+                "The pop spans the whole screen width and stays put. Pop depth sets how far it reaches down (over " +
+                    "the status bar it always covers the bar); length and thickness size the brightness bar inside it."
+            )
         }
 
         SectionHeader("Corner correction")
@@ -190,19 +197,20 @@ fun BrightnessSwipePage() {
                 } else {
                     "Automatic: this screen reports no rounded corners, so the pop starts at the edges"
                 },
-                checked = config.isAutoCornerInset,
+                checked = config.cornerAuto,
                 onCheckedChange = { auto ->
-                    update { it.copy(cornerInsetDp = if (auto) BrightnessSwipeConfig.AUTO_CORNER_INSET else autoDp) }
+                    update { if (auto) it.copy(cornerAuto = true) else it.copy(cornerAuto = false, cornerInsetDp = autoDp) }
                 }
             )
-            if (!config.isAutoCornerInset) {
-                DpStepper("Corner correction", config.cornerInsetDp, 0f..BrightnessSwipeConfig.MAX_CORNER_INSET_DP, 2f) { v ->
-                    update { it.copy(cornerInsetDp = v) }
-                }
+            if (!config.cornerAuto) {
+                DpStepper(
+                    "Corner correction", config.cornerInsetDp,
+                    BrightnessSwipeConfig.MIN_CORNER_INSET_DP..BrightnessSwipeConfig.MAX_CORNER_INSET_DP, 1f
+                ) { v -> update { it.copy(cornerInsetDp = v) } }
             }
             PlusNote(
-                "Where the pop's curved sides leave the screen edge. Larger values move the curves further in, " +
-                    "clear of the rounded corners."
+                "Where the pop's curved sides leave the edge, measured from each screen side. Larger values move " +
+                    "the curves further in, clear of the rounded corners; negative values start them off-screen."
             )
         }
 

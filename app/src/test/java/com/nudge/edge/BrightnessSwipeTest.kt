@@ -85,7 +85,7 @@ class BrightnessSwipeTest {
             brightness = BrightnessSwipeConfig(
                 enabled = true, lengthDp = 240f, thicknessDp = 30f, sensitivity = 1.5f,
                 deadZoneLeftDp = 16f, deadZoneRightDp = 8f, hideDelayMs = 1500, onLockScreen = true,
-                takeover = 1.5f, coverStatusBar = true, cornerInsetDp = 24f
+                takeover = 1.5f, coverStatusBar = true, cornerAuto = false, cornerInsetDp = -12f, popDepthDp = 56f
             )
         )
         assertEquals(config.brightness, BackHookConfig.parse(config.serialize()).brightness)
@@ -102,14 +102,26 @@ class BrightnessSwipeTest {
     }
 
     @Test
-    fun `corner correction defaults to auto and is clamped`() {
-        assertTrue(BrightnessSwipeConfig().isAutoCornerInset)
-        assertTrue(BackHookConfig.parse("br=1").brightness.isAutoCornerInset)
-        assertTrue(BackHookConfig.parse("brcorner=-5").brightness.isAutoCornerInset)
-        assertEquals(0f, BackHookConfig.parse("brcorner=0").brightness.cornerInsetDp)
+    fun `corner correction and pop depth`() {
+        val d = BrightnessSwipeConfig()
+        assertTrue(d.cornerAuto)
+        assertEquals(BrightnessSwipeConfig.DEFAULT_POP_DEPTH_DP, d.popDepthDp)
+        assertTrue(BackHookConfig.parse("br=1").brightness.cornerAuto)
+        // Strings from hook-version-9 apps: brcorner=-1 meant automatic, a value >= 0 was manual.
+        assertTrue(BackHookConfig.parse("brcorner=-1.0").brightness.cornerAuto)
+        BackHookConfig.parse("brcorner=12.0").brightness.let {
+            assertFalse(it.cornerAuto)
+            assertEquals(12f, it.cornerInsetDp)
+        }
+        // With brcauto, negative insets are real values; out of range is clamped.
+        assertEquals(-10f, BackHookConfig.parse("brcauto=0;brcorner=-10").brightness.cornerInsetDp)
         assertEquals(
-            BrightnessSwipeConfig.MAX_CORNER_INSET_DP,
-            BackHookConfig.parse("brcorner=500").brightness.cornerInsetDp
+            BrightnessSwipeConfig.MIN_CORNER_INSET_DP,
+            BackHookConfig.parse("brcauto=0;brcorner=-500").brightness.cornerInsetDp
+        )
+        assertEquals(
+            BrightnessSwipeConfig.MAX_POP_DEPTH_DP,
+            BackHookConfig.parse("brpop=900").brightness.popDepthDp
         )
     }
 }

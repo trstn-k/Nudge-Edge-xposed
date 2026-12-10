@@ -320,7 +320,11 @@ internal object BackHookStore {
                 onLockScreen = p.getBoolean("plus_bright_lock_screen", false),
                 takeover = p.getFloat("plus_bright_takeover", 1f),
                 coverStatusBar = p.getBoolean("plus_bright_cover_status_bar", false),
-                cornerInsetDp = p.getFloat("plus_bright_corner_inset_dp", BrightnessSwipeConfig.AUTO_CORNER_INSET)
+                // Saved by hook-version-9 builds: inset -1 = automatic, no separate switch yet.
+                cornerAuto = p.getBoolean("plus_bright_corner_auto", p.getFloat("plus_bright_corner_inset_dp", -1f) < 0f),
+                cornerInsetDp = p.getFloat("plus_bright_corner_inset_dp", 0f)
+                    .let { if (!p.contains("plus_bright_corner_auto") && it < 0f) 0f else it },
+                popDepthDp = p.getFloat("plus_bright_pop_depth_dp", BrightnessSwipeConfig.DEFAULT_POP_DEPTH_DP)
             ).sanitized()
         )
     }
@@ -344,6 +348,8 @@ internal object BackHookStore {
             .putFloat("plus_bright_takeover", state.brightness.takeover)
             .putBoolean("plus_bright_cover_status_bar", state.brightness.coverStatusBar)
             .putFloat("plus_bright_corner_inset_dp", state.brightness.cornerInsetDp)
+            .putBoolean("plus_bright_corner_auto", state.brightness.cornerAuto)
+            .putFloat("plus_bright_pop_depth_dp", state.brightness.popDepthDp)
             .remove("follow_pop_color")
             .remove("color")
         fun putColor(key: String, value: Int?) {

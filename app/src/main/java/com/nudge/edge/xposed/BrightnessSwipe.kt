@@ -462,7 +462,8 @@ internal object BrightnessOverlay {
             thicknessPx = config.thicknessDp * density,
             density = density,
             coverStatusBar = config.coverStatusBar,
-            cornerInsetPx = if (config.isAutoCornerInset) {
+            popDepthPx = config.popDepthDp * density,
+            cornerInsetPx = if (config.cornerAuto) {
                 screenCornerRadiusPx(anchor.display, anchor.resources).toFloat()
             } else {
                 config.cornerInsetDp * density
@@ -603,6 +604,7 @@ private class BrightnessPopView(context: Context) : View(context) {
     private var density = 1f
     private var coverStatusBar = false
     private var cornerInset = 0f
+    private var popDepth = 0f
 
     private val popPath = Path()
     private val pill = RectF()
@@ -623,11 +625,13 @@ private class BrightnessPopView(context: Context) : View(context) {
         thicknessPx: Float,
         density: Float,
         coverStatusBar: Boolean,
+        popDepthPx: Float,
         cornerInsetPx: Float,
         popColor: Int,
         fillColor: Int
     ) {
-        this.cornerInset = max(0f, cornerInsetPx)
+        this.cornerInset = cornerInsetPx
+        this.popDepth = popDepthPx
         this.barHeight = max(barHeight, 24f * density)
         this.coverStatusBar = coverStatusBar
         this.lengthPx = lengthPx
@@ -644,35 +648,39 @@ private class BrightnessPopView(context: Context) : View(context) {
     }
 
     /**
-     * Below the bar (default): the pill sits just below the status bar content, so the finger on the bar doesn't cover
-     * it. Over the bar: the pop only covers the status bar, with the pill in it (deeper only if the pill doesn't fit).
+     * Where the pop grows from. Below the bar (default): the bottom of the status bar, so the pop hangs under it and
+     * the finger on the bar doesn't cover the slider. Over the bar: the top of the screen, covering the status bar.
      */
-    private fun fullDepth() = if (coverStatusBar) {
-        max(barHeight, thicknessPx + 2f * pad)
-    } else {
-        barHeight + thicknessPx + 2f * pad
+    private fun edgeY() = if (coverStatusBar) 0f else barHeight
+
+    /** Depth of the pop from [edgeY]: the "Pop depth" setting, at least enough for the bar (and the status bar). */
+    private fun fullDepth(): Float {
+        val minimum = thicknessPx + 8f * density
+        return if (coverStatusBar) max(max(popDepth, barHeight), minimum) else max(popDepth, minimum)
     }
 
-    fun requiredHeight(): Int = (fullDepth() + 2f * density).toInt() + 1
+    fun requiredHeight(): Int = (edgeY() + fullDepth() + 2f * density).toInt() + 1
 
     override fun onDraw(canvas: Canvas) {
         val p = progress.coerceIn(0f, 1f)
         if (p <= 0.002f || lengthPx <= 0f || width <= 0) return
         // The pop spans the screen width and doesn't follow the finger. Its sides are the classic edge-pop S-curve,
-        // starting [cornerInset] in from each screen edge (corner correction); "Slider length" only sets the bar.
+        // starting [cornerInset] from each screen side (corner correction, may be negative = outside the screen);
+        // "Slider length" only sets the bar, which sits centered in the pop.
+        val y0 = edgeY()
         val depth = fullDepth() * p
         val curve = curveLength()
-        val start = max(0f, min(cornerInset, width / 2f - curve - 2f * thicknessPx))
-        buildPop(popPath, start, width - start, depth, curve)
+        val start = min(cornerInset, width / 2f - curve - 2f * thicknessPx)
+        buildPop(popPath, start, width - start, y0, depth, curve)
         canvas.drawPath(popPath, popPaint)
         val cx = width / 2f
-        val barLength = min(lengthPx, width - 2f * (start + curve * 0.85f))
+        val barLength = min(lengthPx, width - 2f * (max(0f, start) + curve * 0.85f))
         if (barLength <= thicknessPx) return
 
         val alpha = (p * p * 255f).toInt().coerceIn(0, 255)
-        val bottom = depth - pad
-        val top = bottom - thicknessPx
-        if (top < 0f) return
+        val top = y0 + (depth - thicknessPx) / 2f
+        val bottom = top + thicknessPx
+        if (top < y0) return
         val radius = thicknessPx / 2f
         pill.set(cx - barLength / 2f, top, cx + barLength / 2f, bottom)
         trackPaint.alpha = alpha
@@ -706,18 +714,19 @@ private class BrightnessPopView(context: Context) : View(context) {
 
     /**
      * Top-edge pop with the side profile of Nudge's edge pops (buildEdgePopPath): an S-curve that leaves the edge at
-     * [left] / [right] tangentially and reaches [depth] after [curve], flat in between. Growing [depth] keeps the
+     * [left] / [right] (on the line [y0]) tangentially and reaches [depth] after [curve], flat in between. Growing [depth] keeps the
      * same footprint, so the pop swells in place.
      */
-    private fun buildPop(path: Path, left: Float, right: Float, depth: Float, curve: Float) {
+    private fun buildPop(path: Path, left: Float, right: Float, y0: Float, depth: Float, curve: Float) {
         // Same control points as buildEdgePopPath (k1 = 0.24, k2 = 0.17 of the pop length = 0.48 / 0.34 of a curve).
+        val bottom = y0 + depth
         path.reset()
-        path.moveTo(left - 1f, -1f)
-        path.lineTo(left, 0f)
-        path.cubicTo(left + curve * 0.48f, 0f, left + curve * 0.66f, depth, left + curve, depth)
-        path.lineTo(right - curve, depth)
-        path.cubicTo(right - curve * 0.66f, depth, right - curve * 0.48f, 0f, right, 0f)
-        path.lineTo(right + 1f, -1f)
+        path.moveTo(left - 1f, y0 - 1f)
+        path.lineTo(left, y0)
+        path.cubicTo(left + curve * 0.48f, y0, left + curve * 0.66f, bottom, left + curve, bottom)
+        path.lineTo(right - curve, bottom)
+        path.cubicTo(right - curve * 0.66f, bottom, right - curve * 0.48f, y0, right, y0)
+        path.lineTo(right + 1f, y0 - 1f)
         path.close()
     }
 
