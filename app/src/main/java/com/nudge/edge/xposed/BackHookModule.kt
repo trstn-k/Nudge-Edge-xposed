@@ -44,29 +44,32 @@ class BackHookModule : XposedModule() {
 
     private fun installHooks(classLoader: ClassLoader) {
         val installed = ArrayList<String>(3)
+        val missing = HookReflect.Missing()
 
-        val panelClass = runCatching { Class.forName("$GESTURE_PKG.BackPanel", false, classLoader) }
-            .onFailure { BackHookRuntime.logError("find BackPanel", it) }.getOrNull()
-        val controllerClass = runCatching { Class.forName("$GESTURE_PKG.BackPanelController", false, classLoader) }
-            .onFailure { BackHookRuntime.logError("find BackPanelController", it) }.getOrNull()
+        // AOSP back arrow since Android 13 (default since 14). No OEM-only names: ROMs that replace it are reported
+        // as "not supported" and keep their stock arrow.
+        val controllerClass = HookReflect.findClass(classLoader, "$GESTURE_PKG.BackPanelController")
+        val panelClass = HookReflect.findClass(classLoader, "$GESTURE_PKG.BackPanel")
+            ?: controllerClass?.let { HookReflect.fieldOfType(it, View::class.java)?.type }
+                ?.takeIf { it.simpleName.contains("BackPanel") }
+        missing.need("class BackPanel", panelClass)
+        missing.want("class BackPanelController", controllerClass)
 
-        val panelAccess = panelClass?.let { cls ->
-            runCatching { BackPanelAccess.bind(cls) }
-                .onSuccess { BackHookRuntime.log("BackPanel fields OK") }
-                .onFailure { BackHookRuntime.logError("bind BackPanel fields", it) }
-                .getOrNull()
-        }
-        val controllerAccess = controllerClass?.let { cls ->
-            runCatching { BackControllerAccess.bind(cls) }
-                .onSuccess { BackHookRuntime.log("BackPanelController fields OK") }
-                .onFailure { BackHookRuntime.logError("bind BackPanelController fields", it) }
-                .getOrNull()
-        }
+        val panelBound = panelClass?.let { BackPanelAccess.bind(it) }
+        panelBound?.missing?.let { missing.required += it.required; missing.optional += it.optional }
+        val panelAccess = panelBound?.access
+        val controllerMissing = HookReflect.Missing()
+        val controllerAccess = controllerClass?.let { BackControllerAccess.bind(it, panelClass, controllerMissing) }
+        // The controller only adds the landscape cutout fix and diagnostics: anything missing there is optional.
+        missing.optional += controllerMissing.required + controllerMissing.optional
 
         // 1) BackPanel.onDraw: draw the bulge instead of the stock arrow (only when enabled + fields resolved).
-        if (panelClass != null && panelAccess != null) {
+        val onDraw = missing.need(
+            "BackPanel.onDraw(Canvas)",
+            HookReflect.declaredMethod(panelClass, arrayOf("onDraw"), Canvas::class.java)
+        )
+        if (panelAccess != null && onDraw != null) {
             try {
-                val onDraw = panelClass.getDeclaredMethod("onDraw", Canvas::class.java)
                 hook(onDraw)
                     .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                     .intercept { chain ->
@@ -85,16 +88,21 @@ class BackHookModule : XposedModule() {
                         if (handled) null else chain.proceed()
                     }
                 installed += "onDraw"
-                BackHookRuntime.log("hooked BackPanel.onDraw")
             } catch (t: Throwable) {
+                missing.required += "hook BackPanel.onDraw"
                 BackHookRuntime.logError("hook BackPanel.onDraw", t)
             }
         }
 
         // 2) BackPanelController.onMotionEvent: observe only (cutout mode + per-gesture diagnostics), always proceed.
-        if (controllerClass != null && controllerAccess != null) {
+        val onMotionEvent = controllerAccess?.let {
+            missing.want(
+                "BackPanelController.onMotionEvent",
+                HookReflect.declaredMethod(controllerClass, arrayOf("onMotionEvent"), MotionEvent::class.java)
+            )
+        }
+        if (controllerAccess != null && onMotionEvent != null && "onDraw" in installed) {
             try {
-                val onMotionEvent = controllerClass.getDeclaredMethod("onMotionEvent", MotionEvent::class.java)
                 hook(onMotionEvent)
                     .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                     .intercept { chain ->
@@ -114,14 +122,18 @@ class BackHookModule : XposedModule() {
                         result
                     }
                 installed += "onMotionEvent"
-                BackHookRuntime.log("hooked BackPanelController.onMotionEvent")
             } catch (t: Throwable) {
+                missing.optional += "hook BackPanelController.onMotionEvent"
                 BackHookRuntime.logError("hook BackPanelController.onMotionEvent", t)
             }
+        }
 
-            // 3) BackPanelController.onViewAttached: earliest reliable SystemUI context.
+        // 3) BackPanelController.onViewAttached: earliest reliable SystemUI context (ActivityThread is the fallback).
+        val onViewAttached = controllerAccess?.let {
+            HookReflect.declaredMethod(controllerClass, arrayOf("onViewAttached"))
+        }
+        if (controllerAccess != null && onViewAttached != null && "onDraw" in installed) {
             try {
-                val onViewAttached = controllerClass.getDeclaredMethod("onViewAttached")
                 hook(onViewAttached)
                     .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                     .intercept { chain ->
@@ -145,8 +157,69 @@ class BackHookModule : XposedModule() {
             }
         }
 
+        val status = when {
+            "onDraw" !in installed -> HookFeatureStatus(
+                HookFeatureStatus.State.UNSUPPORTED,
+                if (panelClass == null && legacyArrowClass(classLoader) != null) {
+                    "this ROM uses the older back arrow (NavigationBarEdgePanel, Android 12)"
+                } else {
+                    "missing " + missing.required.joinToString(", ")
+                }
+            )
+            missing.optional.isNotEmpty() -> HookFeatureStatus(
+                HookFeatureStatus.State.PARTIAL,
+                "defaults for " + missing.optional.joinToString(", ")
+            )
+            else -> HookFeatureStatus(HookFeatureStatus.State.ACTIVE)
+        }
         BackHookRuntime.hookStatus = if (installed.isEmpty()) "none" else installed.joinToString("+")
-        BackHookRuntime.log("hooks installed: ${BackHookRuntime.hookStatus}")
+        BackHookRuntime.setFeature(HookFeatures.BACK, status)
+        BackHookRuntime.log(
+            "back gesture: " + when (status.state) {
+                HookFeatureStatus.State.ACTIVE -> "active (hooks ${BackHookRuntime.hookStatus})"
+                HookFeatureStatus.State.PARTIAL -> "active (hooks ${BackHookRuntime.hookStatus}), ${status.detail}"
+                HookFeatureStatus.State.UNSUPPORTED -> "NOT SUPPORTED on this ROM, stock arrow stays: ${status.detail}"
+            }
+        )
+        if (status.state != HookFeatureStatus.State.UNSUPPORTED) watchLegacyArrow(classLoader)
+    }
+
+    private fun legacyArrowClass(classLoader: ClassLoader): Class<*>? = HookReflect.findClass(
+        classLoader,
+        "$GESTURE_PKG.NavigationBarEdgePanel",
+        "com.android.systemui.statusbar.phone.NavigationBarEdgePanel"
+    )
+
+    /**
+     * Android 13 still ships the older NavigationBarEdgePanel next to BackPanel and picks one by feature flag. If the
+     * older one ever draws, the bulge can't show: report that once instead of looking "active" but doing nothing.
+     */
+    private fun watchLegacyArrow(classLoader: ClassLoader) {
+        val legacy = legacyArrowClass(classLoader) ?: return
+        val onDraw = HookReflect.declaredMethod(legacy, arrayOf("onDraw"), Canvas::class.java) ?: return
+        try {
+            hook(onDraw)
+                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                .intercept { chain ->
+                    if (!legacyArrowSeen) {
+                        legacyArrowSeen = true
+                        try {
+                            BackHookRuntime.setFeature(
+                                HookFeatures.BACK,
+                                HookFeatureStatus(
+                                    HookFeatureStatus.State.UNSUPPORTED,
+                                    "this ROM draws the older back arrow (NavigationBarEdgePanel)"
+                                )
+                            )
+                            BackHookRuntime.log("back gesture: NOT SUPPORTED, System UI uses NavigationBarEdgePanel")
+                        } catch (_: Throwable) {
+                        }
+                    }
+                    chain.proceed()
+                }
+        } catch (t: Throwable) {
+            BackHookRuntime.logError("watch NavigationBarEdgePanel", t)
+        }
     }
 
     private fun beforeMotion(access: BackControllerAccess, controller: Any, event: MotionEvent) {
@@ -154,6 +227,8 @@ class BackHookModule : XposedModule() {
         BackBulgeRenderer.resetGestureStats()
         val panel = access.panel(controller)
         BackHookRuntime.attachContext(panel?.context, "BackPanelController.onMotionEvent")
+        // LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS is API 30 (the BackPanel itself is Android 13+ anyway).
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         // The panel window touches the screen edge, but with the DEFAULT cutout mode a camera cutout on the
         // gesture edge (landscape) would push it inwards and the bulge would float. Stock calls
         // updateViewLayout() right after the edge slop, which applies this.
@@ -207,5 +282,8 @@ class BackHookModule : XposedModule() {
 
         @Volatile
         var drawErrorsLogged = 0
+
+        @Volatile
+        var legacyArrowSeen = false
     }
 }

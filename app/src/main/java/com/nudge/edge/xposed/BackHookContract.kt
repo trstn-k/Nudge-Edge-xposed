@@ -22,11 +22,43 @@ object BackHookContract {
     const val COMMAND_RESTART = "restart"
     const val LOG_LINES = 50
 
-    /** 2: restart command, chevron/glow colors. 3: separate dark/light colors + theme rule. */
-    const val HOOK_VERSION = 3
+    /**
+     * 2: restart command, chevron/glow colors. 3: separate dark/light colors + theme rule.
+     * 4: name fallbacks + per-feature status in the heartbeat (`f.<feature>=…`).
+     */
+    const val HOOK_VERSION = 4
 
     /** First hook version that understands [KEY_COMMAND]. */
     const val MIN_VERSION_RESTART_COMMAND = 2
+}
+
+/** Hook features that report their own status in the heartbeat. */
+object HookFeatures {
+    const val BACK = "back"
+}
+
+/**
+ * How one hook feature is doing inside SystemUI, written to the heartbeat as `f.<feature>=<state>[:<detail>]`.
+ *  - [State.ACTIVE]: everything resolved.
+ *  - [State.PARTIAL]: works, but some optional parts were missing and use defaults ([detail] lists them).
+ *  - [State.UNSUPPORTED]: required classes/methods/fields are missing on this ROM; the feature stays stock.
+ */
+data class HookFeatureStatus(val state: State, val detail: String = "") {
+    enum class State(val wire: String) { ACTIVE("ok"), PARTIAL("partial"), UNSUPPORTED("unsupported") }
+
+    fun encode(): String = state.wire + if (detail.isEmpty()) "" else ":" + clean(detail)
+
+    companion object {
+        /** The heartbeat is a `;`-separated `key=value` list: keep details free of those characters. */
+        fun clean(text: String): String = text.replace(Regex("[;=\\n\\r]"), " ").trim().take(160)
+
+        fun decode(raw: String?): HookFeatureStatus? {
+            if (raw.isNullOrBlank()) return null
+            val wire = raw.substringBefore(':')
+            val state = State.entries.firstOrNull { it.wire == wire } ?: return null
+            return HookFeatureStatus(state, raw.substringAfter(':', "").trim())
+        }
+    }
 }
 
 /** Colors of the back pop for one theme. [chevron] null = automatic (see [BackHookConfig.autoChevronColor]). */

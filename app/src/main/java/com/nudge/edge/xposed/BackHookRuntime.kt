@@ -29,6 +29,19 @@ internal object BackHookRuntime {
     @Volatile
     var hookStatus: String = "none"
 
+    /** Per-feature status ([HookFeatures]), reported in the heartbeat as `f.<feature>=…`. */
+    private val features = java.util.concurrent.ConcurrentHashMap<String, HookFeatureStatus>()
+
+    /** Records a feature's status; once the heartbeat has been written, a change rewrites it. */
+    fun setFeature(feature: String, status: HookFeatureStatus) {
+        try {
+            if (features.put(feature, status) == status) return
+            val ctx = appContext ?: return
+            worker().post { writeHeartbeat(ctx) }
+        } catch (_: Throwable) {
+        }
+    }
+
     /** Set by [BackHookModule]; used to mirror log lines into the framework (Vector) log. */
     @Volatile
     var frameworkLogger: ((String) -> Unit)? = null
@@ -207,7 +220,8 @@ internal object BackHookRuntime {
     private fun writeHeartbeat(ctx: Context) {
         try {
             val value = "t=${System.currentTimeMillis()};up=${SystemClock.elapsedRealtime()};" +
-                "hook=${BackHookContract.HOOK_VERSION};fw=$frameworkInfo;hooks=$hookStatus"
+                "hook=${BackHookContract.HOOK_VERSION};fw=${frameworkInfo.replace(';', ',').replace('\n', ' ')};hooks=$hookStatus" +
+                features.entries.sortedBy { it.key }.joinToString("") { ";f.${it.key}=${it.value.encode()}" }
             Settings.Global.putString(ctx.contentResolver, BackHookContract.KEY_HEARTBEAT, value)
         } catch (t: Throwable) {
             logError("heartbeat", t)

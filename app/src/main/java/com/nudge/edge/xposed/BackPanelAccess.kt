@@ -15,17 +15,18 @@ internal class BackPanelAccess private constructor(
     private val backgroundWidth: Field,
     private val horizontalTranslation: Field,
     private val verticalTranslation: Field,
-    private val scale: Field,
-    private val scalePivotX: Field,
     private val backgroundAlpha: Field,
-    private val arrowAlpha: Field,
-    private val arrowLength: Field,
-    private val arrowHeight: Field,
     private val animatedPos: Field,
     private val isLeftPanel: Field,
-    private val arrowsPointLeft: Field,
-    private val triggerLongSwipe: Field,
-    private val arrowPaint: Field,
+    // Optional: older/newer BackPanels may lack these; stock-like defaults are used instead.
+    private val scale: Field?,
+    private val scalePivotX: Field?,
+    private val arrowAlpha: Field?,
+    private val arrowLength: Field?,
+    private val arrowHeight: Field?,
+    private val arrowsPointLeft: Field?,
+    private val triggerLongSwipe: Field?,
+    private val arrowPaint: Field?,
     private val trackingLatency: Field?,
     private val latencyTracker: Field?
 ) {
@@ -35,16 +36,20 @@ internal class BackPanelAccess private constructor(
     fun backgroundWidth(v: View) = pos(v, backgroundWidth)
     fun horizontalTranslation(v: View) = pos(v, horizontalTranslation)
     fun verticalTranslation(v: View) = pos(v, verticalTranslation)
-    fun scale(v: View) = pos(v, scale)
-    fun scalePivotX(v: View) = pos(v, scalePivotX)
     fun backgroundAlpha(v: View) = pos(v, backgroundAlpha)
-    fun arrowAlpha(v: View) = pos(v, arrowAlpha)
-    fun arrowLength(v: View) = pos(v, arrowLength)
-    fun arrowHeight(v: View) = pos(v, arrowHeight)
     fun isLeftPanel(v: View) = isLeftPanel.getBoolean(v)
-    fun arrowsPointLeft(v: View) = arrowsPointLeft.getBoolean(v)
-    fun triggerLongSwipe(v: View) = triggerLongSwipe.getBoolean(v)
-    fun arrowPaint(v: View): Paint? = arrowPaint.get(v) as? Paint
+    fun scale(v: View) = scale?.let { pos(v, it) } ?: 1f
+    fun scalePivotX(v: View) = scalePivotX?.let { pos(v, it) } ?: 0f
+    fun arrowAlpha(v: View) = arrowAlpha?.let { pos(v, it) } ?: backgroundAlpha(v)
+    fun arrowLength(v: View) = arrowLength?.let { pos(v, it) } ?: (DEFAULT_ARROW_LENGTH_DP * density(v))
+    fun arrowHeight(v: View) = arrowHeight?.let { pos(v, it) } ?: (DEFAULT_ARROW_HEIGHT_DP * density(v))
+
+    /** Stock: arrows point left when the layout is RTL. */
+    fun arrowsPointLeft(v: View) = arrowsPointLeft?.getBoolean(v) ?: (v.layoutDirection == View.LAYOUT_DIRECTION_RTL)
+    fun triggerLongSwipe(v: View) = triggerLongSwipe?.getBoolean(v) ?: false
+    fun arrowPaint(v: View): Paint? = arrowPaint?.get(v) as? Paint
+
+    private fun density(v: View) = v.resources.displayMetrics.density
 
     private fun pos(v: View, animatedFloatField: Field): Float {
         val animated = animatedFloatField.get(v) ?: return 0f
@@ -72,31 +77,74 @@ internal class BackPanelAccess private constructor(
             "bgA=${fmt(backgroundAlpha(v))} arrowA=${fmt(arrowAlpha(v))} arrowL=${fmt(arrowLength(v))} " +
             "arrowH=${fmt(arrowHeight(v))} stroke=${arrowPaint(v)?.strokeWidth}"
 
+    /** [access] is null when a required field is missing ([missing].required says which). */
+    class Bound(val access: BackPanelAccess?, val missing: HookReflect.Missing)
+
     companion object {
         private const val LATENCY_ACTION_BACK_ARROW = 15
+        /** Stock active-arrow size (docs/systemui-notes.md), used only if the panel has no arrow fields. */
+        private const val DEFAULT_ARROW_LENGTH_DP = 6.4f
+        private const val DEFAULT_ARROW_HEIGHT_DP = 7.2f
 
-        fun bind(panelClass: Class<*>): BackPanelAccess {
-            fun f(name: String): Field = findField(panelClass, name)
-                ?: throw NoSuchFieldException("BackPanel.$name")
-            val animatedClass = f("backgroundWidth").type
-            val pos = findField(animatedClass, "pos") ?: throw NoSuchFieldException("AnimatedFloat.pos")
-            return BackPanelAccess(
-                backgroundWidth = f("backgroundWidth"),
-                horizontalTranslation = f("horizontalTranslation"),
-                verticalTranslation = f("verticalTranslation"),
-                scale = f("scale"),
-                scalePivotX = f("scalePivotX"),
-                backgroundAlpha = f("backgroundAlpha"),
-                arrowAlpha = f("arrowAlpha"),
-                arrowLength = f("arrowLength"),
-                arrowHeight = f("arrowHeight"),
-                animatedPos = pos,
-                isLeftPanel = f("isLeftPanel"),
-                arrowsPointLeft = f("arrowsPointLeft"),
-                triggerLongSwipe = f("triggerLongSwipe"),
-                arrowPaint = f("arrowPaint"),
-                trackingLatency = findField(panelClass, "trackingBackArrowLatency"),
-                latencyTracker = findField(panelClass, "latencyTracker")
+        /** Never throws. Field names are AOSP's BackPanel (Android 13+); Kotlin keeps property names as field names. */
+        fun bind(panelClass: Class<*>): Bound {
+            val missing = HookReflect.Missing()
+            // AnimatedFloat is a nested class of BackPanel; its current value is the float field "pos".
+            val animatedClass = HookReflect.field(panelClass, "backgroundWidth")?.type
+                ?: HookReflect.findClass(panelClass.classLoader ?: BackPanelAccess::class.java.classLoader!!,
+                    panelClass.name + "\$AnimatedFloat")
+            val pos = missing.need("AnimatedFloat.pos", animatedClass?.let { HookReflect.field(it, "pos", "position", "value") }
+                ?.takeIf { it.type == Float::class.javaPrimitiveType })
+
+            fun animated(name: String, required: Boolean): Field? {
+                val f = animatedClass?.let { HookReflect.typedField(panelClass, it, name) }
+                return if (required) missing.need("BackPanel.$name", f) else missing.want("BackPanel.$name", f)
+            }
+            fun flag(name: String, required: Boolean): Field? {
+                val f = HookReflect.field(panelClass, name)?.takeIf { it.type == Boolean::class.javaPrimitiveType }
+                return if (required) missing.need("BackPanel.$name", f) else missing.want("BackPanel.$name", f)
+            }
+
+            val backgroundWidth = animated("backgroundWidth", true)
+            val horizontalTranslation = animated("horizontalTranslation", true)
+            val verticalTranslation = animated("verticalTranslation", true)
+            val backgroundAlpha = animated("backgroundAlpha", true)
+            val isLeftPanel = flag("isLeftPanel", true)
+            val scale = animated("scale", false)
+            val scalePivotX = animated("scalePivotX", false)
+            val arrowAlpha = animated("arrowAlpha", false)
+            val arrowLength = animated("arrowLength", false)
+            val arrowHeight = animated("arrowHeight", false)
+            val arrowsPointLeft = flag("arrowsPointLeft", false)
+            val triggerLongSwipe = flag("triggerLongSwipe", false)
+            val arrowPaint = missing.want("BackPanel.arrowPaint", HookReflect.typedField(panelClass, Paint::class.java, "arrowPaint"))
+
+            if (backgroundWidth == null || horizontalTranslation == null || verticalTranslation == null ||
+                backgroundAlpha == null || isLeftPanel == null || pos == null
+            ) return Bound(null, missing)
+
+            return Bound(
+                BackPanelAccess(
+                    backgroundWidth = backgroundWidth,
+                    horizontalTranslation = horizontalTranslation,
+                    verticalTranslation = verticalTranslation,
+                    backgroundAlpha = backgroundAlpha,
+                    animatedPos = pos,
+                    isLeftPanel = isLeftPanel,
+                    scale = scale,
+                    scalePivotX = scalePivotX,
+                    arrowAlpha = arrowAlpha,
+                    arrowLength = arrowLength,
+                    arrowHeight = arrowHeight,
+                    arrowsPointLeft = arrowsPointLeft,
+                    triggerLongSwipe = triggerLongSwipe,
+                    arrowPaint = arrowPaint,
+                    // Latency tracking is optional bookkeeping: not reported as missing.
+                    trackingLatency = HookReflect.field(panelClass, "trackingBackArrowLatency")
+                        ?.takeIf { it.type == Boolean::class.javaPrimitiveType },
+                    latencyTracker = HookReflect.field(panelClass, "latencyTracker")
+                ),
+                missing
             )
         }
 
@@ -117,22 +165,23 @@ internal class BackControllerAccess private constructor(
     fun stateName(controller: Any): String = (currentState?.get(controller) as? Enum<*>)?.name ?: "?"
 
     companion object {
-        fun bind(controllerClass: Class<*>): BackControllerAccess = BackControllerAccess(
-            view = findField(controllerClass, "mView") ?: throw NoSuchFieldException("ViewController.mView"),
-            layoutParams = findField(controllerClass, "layoutParams"),
-            currentState = findField(controllerClass, "currentState")
-        )
-    }
-}
-
-internal fun findField(start: Class<*>, name: String): Field? {
-    var c: Class<*>? = start
-    while (c != null) {
-        try {
-            return c.getDeclaredField(name).apply { isAccessible = true }
-        } catch (_: NoSuchFieldException) {
+        /**
+         * Never throws; null when the panel view can't be found. `mView` comes from SystemUI's ViewController base;
+         * the fallback is any field holding the panel ([panelClass]).
+         */
+        fun bind(controllerClass: Class<*>, panelClass: Class<*>?, missing: HookReflect.Missing): BackControllerAccess? {
+            val view = missing.need(
+                "BackPanelController.mView",
+                HookReflect.typedField(controllerClass, View::class.java, "mView")
+                    ?: panelClass?.let { HookReflect.fieldOfType(controllerClass, it) }
+            ) ?: return null
+            val layoutParams = missing.want(
+                "BackPanelController.layoutParams",
+                HookReflect.typedField(controllerClass, WindowManager.LayoutParams::class.java, "layoutParams")
+                    ?: HookReflect.fieldOfType(controllerClass, WindowManager.LayoutParams::class.java)
+            )
+            val currentState = HookReflect.field(controllerClass, "currentState")?.takeIf { it.type.isEnum }
+            return BackControllerAccess(view, layoutParams, currentState)
         }
-        c = c.superclass
     }
-    return null
 }

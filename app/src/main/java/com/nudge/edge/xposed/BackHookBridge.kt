@@ -81,8 +81,17 @@ data class BackHookHeartbeat(
     val timeMillis: Long,
     val framework: String,
     val hooks: String,
-    val hookVersion: Int
+    val hookVersion: Int,
+    /** Per-feature status (`f.<feature>=…`, hook version 4+). */
+    val features: Map<String, HookFeatureStatus> = emptyMap()
 ) {
+    /** Status of one [HookFeatures] feature. Older hooks only report their hooks: onDraw installed = back works. */
+    fun feature(id: String): HookFeatureStatus? = features[id] ?: when {
+        id != HookFeatures.BACK -> null
+        "onDraw" in hooks -> HookFeatureStatus(HookFeatureStatus.State.ACTIVE)
+        else -> HookFeatureStatus(HookFeatureStatus.State.UNSUPPORTED, "hooks: $hooks")
+    }
+
     /** The heartbeat was written after the current boot, i.e. by the SystemUI that is running now (or recently). */
     val isFromCurrentBoot: Boolean
         get() = timeMillis >= System.currentTimeMillis() - SystemClock.elapsedRealtime() - 5_000L
@@ -103,7 +112,11 @@ data class BackHookHeartbeat(
                 timeMillis = t,
                 framework = map["fw"] ?: "?",
                 hooks = map["hooks"] ?: "?",
-                hookVersion = map["hook"]?.toIntOrNull() ?: 0
+                hookVersion = map["hook"]?.toIntOrNull() ?: 0,
+                features = map.entries.mapNotNull { (k, v) ->
+                    if (!k.startsWith("f.")) return@mapNotNull null
+                    HookFeatureStatus.decode(v)?.let { k.removePrefix("f.") to it }
+                }.toMap()
             )
         }
     }
@@ -135,6 +148,10 @@ internal object BackHookStore {
     val granted: StateFlow<Boolean> = _granted.asStateFlow()
     val heartbeat: StateFlow<BackHookHeartbeat?> = _heartbeat.asStateFlow()
 
+    private val _navMode = MutableStateFlow<Int?>(null)
+    /** [NavigationMode] value, refreshed with the permission (on every resume of a back-gesture card). */
+    val navMode: StateFlow<Int?> = _navMode.asStateFlow()
+
     fun state(context: Context): StateFlow<BackHookUiState> = ensure(context).asStateFlow()
 
     fun update(context: Context, transform: (BackHookUiState) -> BackHookUiState) {
@@ -150,6 +167,7 @@ internal object BackHookStore {
 
     fun refreshPermission(context: Context) {
         _granted.value = hasWriteSecureSettings(context)
+        _navMode.value = NavigationMode.current(context)
     }
 
     suspend fun refreshHeartbeat(context: Context) {
@@ -310,5 +328,26 @@ internal object BackHookStore {
             putColor("${prefix}glow_color", colors.glow)
         }
         editor.apply()
+    }
+}
+
+/** System navigation mode, read by the app (the back hook only does something with gesture navigation). */
+object NavigationMode {
+    const val THREE_BUTTON = 0
+    const val TWO_BUTTON = 1
+    const val GESTURE = 2
+
+    /** [THREE_BUTTON], [TWO_BUTTON], [GESTURE], or null if the ROM doesn't say. Never throws. */
+    fun current(context: Context): Int? {
+        runCatching {
+            val mode = android.provider.Settings.Secure.getInt(context.contentResolver, "navigation_mode", -1)
+            if (mode in THREE_BUTTON..GESTURE) return mode
+        }
+        return runCatching {
+            val res = android.content.res.Resources.getSystem()
+            @Suppress("DiscouragedApi")
+            val id = res.getIdentifier("config_navBarInteractionMode", "integer", "android")
+            if (id != 0) res.getInteger(id).takeIf { it in THREE_BUTTON..GESTURE } else null
+        }.getOrNull()
     }
 }

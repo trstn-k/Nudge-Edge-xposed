@@ -77,19 +77,30 @@ fun BackGestureToggleCard(settings: NudgeSettings) {
     val state by remember { BackHookStore.state(context) }.collectAsState()
     val granted by BackHookStore.granted.collectAsState()
     val heartbeat by BackHookStore.heartbeat.collectAsState()
+    val navMode by BackHookStore.navMode.collectAsState()
     BackHookStatusEffect()
     BackHookSyncEffect(settings, state, granted)
 
+    val feature = heartbeat?.feature(HookFeatures.BACK)
+    val unsupported = feature?.state == HookFeatureStatus.State.UNSUPPORTED
+    // Without the module (no root / Xposed) the switch would do nothing: explain instead. It can still be turned off.
+    val available = heartbeat != null && !unsupported
     val setupHint = when {
+        unsupported -> "Not supported on this ROM: ${feature?.detail.orEmpty().ifBlank { "System UI's back arrow wasn't found" }}"
+        heartbeat == null -> "Needs root + Vector (Xposed module), set up in Settings tab → Vector Module. " +
+            "Everything else works without it."
         !granted -> "Needs setup: Settings tab → Vector Module"
         heartbeat?.isFromCurrentBoot != true -> "Vector module not active: Settings tab → Vector Module"
+        navMode != null && navMode != NavigationMode.GESTURE -> "Inactive: only works with gesture navigation"
         else -> null
     }
+    val switchEnabled = available || state.enabled
 
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         onClick = { BackHookStore.update(context) { it.copy(enabled = !it.enabled) } },
+        enabled = switchEnabled,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -123,7 +134,8 @@ fun BackGestureToggleCard(settings: NudgeSettings) {
             Spacer(modifier = Modifier.width(12.dp))
             Switch(
                 checked = state.enabled,
-                onCheckedChange = { checked -> BackHookStore.update(context) { it.copy(enabled = checked) } }
+                onCheckedChange = { checked -> BackHookStore.update(context) { it.copy(enabled = checked) } },
+                enabled = switchEnabled
             )
         }
     }
@@ -135,8 +147,10 @@ fun BackGestureShapeCard(settings: NudgeSettings) {
     val context = LocalContext.current
     val state by remember { BackHookStore.state(context) }.collectAsState()
     val granted by BackHookStore.granted.collectAsState()
+    val heartbeat by BackHookStore.heartbeat.collectAsState()
     BackHookStatusEffect()
     BackHookSyncEffect(settings, state, granted)
+    val unsupported = heartbeat?.feature(HookFeatures.BACK)?.state == HookFeatureStatus.State.UNSUPPORTED
 
     fun update(transform: (BackHookUiState) -> BackHookUiState) = BackHookStore.update(context, transform)
     val protRange = BackHookConfig.MIN_PROTRUSION_DP..BackHookConfig.MAX_PROTRUSION_DP
@@ -160,10 +174,11 @@ fun BackGestureShapeCard(settings: NudgeSettings) {
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = if (state.enabled) {
-                        "Curve of the back-gesture pop"
-                    } else {
-                        "Curve of the back-gesture pop (turned off in the Edge Pop tab)"
+                    text = when {
+                        heartbeat == null -> "Curve of the back-gesture pop (needs root + the Vector module)"
+                        unsupported -> "Curve of the back-gesture pop (not supported on this ROM)"
+                        state.enabled -> "Curve of the back-gesture pop"
+                        else -> "Curve of the back-gesture pop (turned off in the Edge Pop tab)"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -271,6 +286,7 @@ fun VectorModuleCard(settings: NudgeSettings) {
     val state by remember { BackHookStore.state(context) }.collectAsState()
     val granted by BackHookStore.granted.collectAsState()
     val heartbeat by BackHookStore.heartbeat.collectAsState()
+    val navMode by BackHookStore.navMode.collectAsState()
     BackHookStatusEffect()
     BackHookSyncEffect(settings, state, granted)
 
@@ -330,6 +346,13 @@ fun VectorModuleCard(settings: NudgeSettings) {
             if (active) {
                 HintText(
                     "Since ${formatTime(heartbeat!!.timeMillis)} · hooks: ${heartbeat!!.hooks} · ${heartbeat!!.framework}"
+                )
+                FeatureStatusLine(
+                    name = "Back gesture",
+                    status = heartbeat!!.feature(HookFeatures.BACK),
+                    inactiveReason = if (navMode != null && navMode != NavigationMode.GESTURE) {
+                        "inactive with 3-button / 2-button navigation"
+                    } else null
                 )
             } else {
                 HintText(
@@ -521,6 +544,25 @@ private fun ActionRow(
         Spacer(modifier = Modifier.width(12.dp))
         Button(onClick = onClick, enabled = enabled, shape = CircleShape) { Text(button) }
     }
+}
+
+/** One hook feature as reported by SystemUI: active, active with defaults, or not supported on this ROM. */
+@Composable
+private fun FeatureStatusLine(name: String, status: HookFeatureStatus?, inactiveReason: String? = null) {
+    val (text, isProblem) = when {
+        status == null -> "$name: no status yet (restart System UI)" to false
+        status.state == HookFeatureStatus.State.UNSUPPORTED ->
+            "$name: not supported on this ROM" + (if (status.detail.isNotBlank()) " (${status.detail})" else "") to true
+        inactiveReason != null -> "$name: $inactiveReason" to false
+        status.state == HookFeatureStatus.State.PARTIAL ->
+            "$name: active; some parts use defaults (${status.detail.removePrefix("defaults for ")})" to false
+        else -> "$name: active" to false
+    }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = if (isProblem) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }
 
 @Composable

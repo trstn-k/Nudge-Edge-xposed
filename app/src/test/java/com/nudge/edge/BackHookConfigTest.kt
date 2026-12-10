@@ -3,6 +3,7 @@ package com.nudge.edge
 import com.nudge.edge.model.ColorPalette
 import com.nudge.edge.model.NudgeSettings
 import com.nudge.edge.xposed.BackHookConfig
+import com.nudge.edge.xposed.BackHookContract
 import com.nudge.edge.xposed.BackHookHeartbeat
 import com.nudge.edge.xposed.BackHookUiState
 import com.nudge.edge.xposed.BackPopColors
@@ -136,7 +137,8 @@ class BackHookConfigTest {
         assertEquals("Vector 1.0 (100) api=102", hb.framework)
         assertEquals("onDraw+onMotionEvent", hb.hooks)
         assertEquals(3, hb.hookVersion)
-        assertFalse(hb.isOutdated)
+        assertEquals(3 < BackHookContract.HOOK_VERSION, hb.isOutdated)
+        assertFalse(BackHookHeartbeat.parse("t=1;hook=${BackHookContract.HOOK_VERSION}")!!.isOutdated)
         assertTrue(BackHookHeartbeat.parse("t=1;hook=2")!!.isOutdated)
         assertNull(BackHookHeartbeat.parse("nonsense"))
     }
