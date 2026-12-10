@@ -462,6 +462,11 @@ internal object BrightnessOverlay {
             thicknessPx = config.thicknessDp * density,
             density = density,
             coverStatusBar = config.coverStatusBar,
+            cornerInsetPx = if (config.isAutoCornerInset) {
+                screenCornerRadiusPx(anchor.display, anchor.resources).toFloat()
+            } else {
+                config.cornerInsetDp * density
+            },
             popColor = colors.bulge,
             fillColor = colors.chevron ?: BackHookConfig.autoChevronColor(colors.bulge)
         )
@@ -597,6 +602,7 @@ private class BrightnessPopView(context: Context) : View(context) {
     private var shoulder = 0f
     private var density = 1f
     private var coverStatusBar = false
+    private var cornerInset = 0f
 
     private val popPath = Path()
     private val pill = RectF()
@@ -617,9 +623,11 @@ private class BrightnessPopView(context: Context) : View(context) {
         thicknessPx: Float,
         density: Float,
         coverStatusBar: Boolean,
+        cornerInsetPx: Float,
         popColor: Int,
         fillColor: Int
     ) {
+        this.cornerInset = max(0f, cornerInsetPx)
         this.barHeight = max(barHeight, 24f * density)
         this.coverStatusBar = coverStatusBar
         this.lengthPx = lengthPx
@@ -650,13 +658,15 @@ private class BrightnessPopView(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         val p = progress.coerceIn(0f, 1f)
         if (p <= 0.002f || lengthPx <= 0f || width <= 0) return
-        // The pop always spans the whole screen width and doesn't follow the finger; "Slider length" only sets the
-        // brightness bar, which sits centered in it.
+        // The pop spans the screen width and doesn't follow the finger. Its sides are the classic edge-pop S-curve,
+        // starting [cornerInset] in from each screen edge (corner correction); "Slider length" only sets the bar.
         val depth = fullDepth() * p
-        buildPop(popPath, 0f, width.toFloat(), depth)
+        val curve = curveLength()
+        val start = max(0f, min(cornerInset, width / 2f - curve - 2f * thicknessPx))
+        buildPop(popPath, start, width - start, depth, curve)
         canvas.drawPath(popPath, popPaint)
         val cx = width / 2f
-        val barLength = min(lengthPx, width - 2f * (pad + (thicknessPx + 2f * pad) / 2f))
+        val barLength = min(lengthPx, width - 2f * (start + curve * 0.85f))
         if (barLength <= thicknessPx) return
 
         val alpha = (p * p * 255f).toInt().coerceIn(0, 255)
@@ -691,21 +701,23 @@ private class BrightnessPopView(context: Context) : View(context) {
         }
     }
 
-    /** Top-edge pop: edge-pop flare (as in BackBulgeRenderer's bulge) into straight sides and a rounded bottom.
-     *  Drawn edge to edge, so the flares sit just outside the screen and only the rounded bottom corners show. */
-    private fun buildPop(path: Path, left: Float, right: Float, depth: Float) {
-        val r = min((thicknessPx + 2f * pad) / 2f, depth / 2f)
-        val sh = min(shoulder, depth * 0.5f)
-        val sideTop = min(sh, depth - r)
+    /** Length along the edge of each side curve: the pop's full depth, the proportions of Nudge's edge pops. */
+    private fun curveLength(): Float = max(shoulder, fullDepth())
+
+    /**
+     * Top-edge pop with the side profile of Nudge's edge pops (buildEdgePopPath): an S-curve that leaves the edge at
+     * [left] / [right] tangentially and reaches [depth] after [curve], flat in between. Growing [depth] keeps the
+     * same footprint, so the pop swells in place.
+     */
+    private fun buildPop(path: Path, left: Float, right: Float, depth: Float, curve: Float) {
+        // Same control points as buildEdgePopPath (k1 = 0.24, k2 = 0.17 of the pop length = 0.48 / 0.34 of a curve).
         path.reset()
-        path.moveTo(left - sh, -1f)
-        path.cubicTo(left - sh * 0.4f, -1f, left, sh * 0.35f, left, sideTop)
-        path.lineTo(left, depth - r)
-        path.quadTo(left, depth, left + r, depth)
-        path.lineTo(right - r, depth)
-        path.quadTo(right, depth, right, depth - r)
-        path.lineTo(right, sideTop)
-        path.cubicTo(right, sh * 0.35f, right + sh * 0.4f, -1f, right + sh, -1f)
+        path.moveTo(left - 1f, -1f)
+        path.lineTo(left, 0f)
+        path.cubicTo(left + curve * 0.48f, 0f, left + curve * 0.66f, depth, left + curve, depth)
+        path.lineTo(right - curve, depth)
+        path.cubicTo(right - curve * 0.66f, depth, right - curve * 0.48f, 0f, right, 0f)
+        path.lineTo(right + 1f, -1f)
         path.close()
     }
 
@@ -713,4 +725,30 @@ private class BrightnessPopView(context: Context) : View(context) {
         fun ch(shift: Int) = (((a shr shift) and 0xFF) * (1f - t) + ((b shr shift) and 0xFF) * t).toInt() and 0xFF
         return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
     }
+}
+
+/**
+ * Radius of the screen's top corners in px: the display's own value (Android 12+), else the framework's
+ * `rounded_corner_radius_top` / `rounded_corner_radius` resource, else 0. Never throws.
+ */
+internal fun screenCornerRadiusPx(display: Display?, resources: android.content.res.Resources): Int {
+    try {
+        if (display != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val left = display.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT)?.radius ?: 0
+            val right = display.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_RIGHT)?.radius ?: 0
+            if (max(left, right) > 0) return max(left, right)
+        }
+    } catch (_: Throwable) {
+    }
+    for (name in arrayOf("rounded_corner_radius_top", "rounded_corner_radius")) {
+        try {
+            val id = resources.getIdentifier(name, "dimen", "android")
+            if (id != 0) {
+                val px = resources.getDimensionPixelSize(id)
+                if (px > 0) return px
+            }
+        } catch (_: Throwable) {
+        }
+    }
+    return 0
 }

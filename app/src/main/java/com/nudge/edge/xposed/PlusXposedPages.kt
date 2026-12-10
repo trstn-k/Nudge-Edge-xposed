@@ -5,6 +5,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import com.nudge.edge.model.NudgeSettings
 import com.nudge.edge.ui.plus.AppearanceLinkRow
 import com.nudge.edge.ui.plus.DpStepper
@@ -173,6 +174,36 @@ fun BrightnessSwipePage() {
                 BrightnessSwipeConfig.MIN_THICKNESS_DP..BrightnessSwipeConfig.MAX_THICKNESS_DP, 2f
             ) { v -> update { it.copy(thicknessDp = v) } }
             PlusNote("The pop always spans the whole screen width and stays put; length and thickness only size the brightness bar inside it.")
+        }
+
+        SectionHeader("Corner correction")
+        PlusCard {
+            val view = LocalView.current
+            val density = view.resources.displayMetrics.density
+            val autoDp = remember(view) {
+                (screenCornerRadiusPx(view.display, view.resources) / density).roundToInt().toFloat()
+            }
+            PlusSwitchRow(
+                title = "Match screen corners",
+                subtitle = if (autoDp > 0f) {
+                    "Automatic: keeps the pop ${autoDp.roundToInt()} dp in from each side, your screen's corner radius"
+                } else {
+                    "Automatic: this screen reports no rounded corners, so the pop starts at the edges"
+                },
+                checked = config.isAutoCornerInset,
+                onCheckedChange = { auto ->
+                    update { it.copy(cornerInsetDp = if (auto) BrightnessSwipeConfig.AUTO_CORNER_INSET else autoDp) }
+                }
+            )
+            if (!config.isAutoCornerInset) {
+                DpStepper("Corner correction", config.cornerInsetDp, 0f..BrightnessSwipeConfig.MAX_CORNER_INSET_DP, 2f) { v ->
+                    update { it.copy(cornerInsetDp = v) }
+                }
+            }
+            PlusNote(
+                "Where the pop's curved sides leave the screen edge. Larger values move the curves further in, " +
+                    "clear of the rounded corners."
+            )
         }
 
         SectionHeader("Behavior")

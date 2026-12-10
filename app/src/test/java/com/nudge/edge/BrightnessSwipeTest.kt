@@ -85,7 +85,7 @@ class BrightnessSwipeTest {
             brightness = BrightnessSwipeConfig(
                 enabled = true, lengthDp = 240f, thicknessDp = 30f, sensitivity = 1.5f,
                 deadZoneLeftDp = 16f, deadZoneRightDp = 8f, hideDelayMs = 1500, onLockScreen = true,
-                takeover = 1.5f, coverStatusBar = true
+                takeover = 1.5f, coverStatusBar = true, cornerInsetDp = 24f
             )
         )
         assertEquals(config.brightness, BackHookConfig.parse(config.serialize()).brightness)
@@ -99,5 +99,17 @@ class BrightnessSwipeTest {
         assertEquals(BrightnessSwipeConfig.MAX_SENSITIVITY, wild.sensitivity)
         assertEquals(BrightnessSwipeConfig.MIN_HIDE_DELAY_MS, wild.hideDelayMs)
         assertEquals(BrightnessSwipeConfig.MAX_TAKEOVER, BackHookConfig.parse("brtake=9").brightness.takeover)
+    }
+
+    @Test
+    fun `corner correction defaults to auto and is clamped`() {
+        assertTrue(BrightnessSwipeConfig().isAutoCornerInset)
+        assertTrue(BackHookConfig.parse("br=1").brightness.isAutoCornerInset)
+        assertTrue(BackHookConfig.parse("brcorner=-5").brightness.isAutoCornerInset)
+        assertEquals(0f, BackHookConfig.parse("brcorner=0").brightness.cornerInsetDp)
+        assertEquals(
+            BrightnessSwipeConfig.MAX_CORNER_INSET_DP,
+            BackHookConfig.parse("brcorner=500").brightness.cornerInsetDp
+        )
     }
 }
