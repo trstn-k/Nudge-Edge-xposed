@@ -5,52 +5,73 @@
 <h1 align="center">Nudge+</h1>
 
 <p align="center">
-  An unofficial fork of <a href="https://github.com/DarkAspect1/Nudge-Edge">Nudge</a>: custom colors, a Nudge-style back gesture and a few more extras.
+  The Xposed edition of <a href="https://github.com/DarkAspect1/Nudge-Edge">Nudge</a>: custom colors, a Nudge-style back gesture, a status-bar brightness swipe, extra-button pops and a new settings UI.
+</p>
+
+<p align="center">
+  <a href="https://github.com/trstn-k/Nudge-Edge-xposed/releases/latest">
+    <img src="https://img.shields.io/github/v/release/trstn-k/Nudge-Edge-xposed?style=flat&logo=github&logoColor=white&label=Release&labelColor=1f1f2e&color=00b894" alt="Latest release">
+  </a>
+  <a href="https://github.com/trstn-k/Nudge-Edge-xposed/releases/latest">
+    <img src="https://img.shields.io/github/downloads/trstn-k/Nudge-Edge-xposed/total?style=flat&logo=github&logoColor=white&label=Downloads&labelColor=1f1f2e&color=6c5ce7" alt="Total downloads">
+  </a>
+  <img src="https://img.shields.io/badge/Xposed-libxposed%20API%20101%2B-e17055?style=flat&labelColor=1f1f2e" alt="Xposed module">
+</p>
+
+<p align="center">
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/trstn-k/Nudge-Edge-xposed">
+    <img src="assets/ObtainiumBadge.png" alt="Get it on Obtainium" height="56">
+  </a>
 </p>
 
 > [!WARNING]
-> **This is an unofficial personal fork** of **[Nudge by DarkAspect1](https://github.com/DarkAspect1/Nudge-Edge)**. All credit for the original app goes to them, so please support the original project!
+> **Nudge+ is an unofficial personal fork** of **[Nudge by DarkAspect1](https://github.com/DarkAspect1/Nudge-Edge)**. All credit for the original app goes to them, so please support the original project!
 >
 > - **Written by AI:** all changes in this fork were written by Claude (Anthropic's AI, via Claude Code) for my personal use. I did not write or review the code myself.
 > - **Tested on one phone only:** my OnePlus 15 running Resurrection Remix, rooted with KernelSU Next + Vector. It may not work on other devices or ROMs.
-> - **No warranty:** use it at your own risk; I'm not responsible if anything breaks. The back-gesture feature hooks into System UI. If System UI ever crash-loops, reboot into **KernelSU safe mode** (turns off all modules) or **disable the Nudge module in Vector** and reboot. With adb or a root shell, `settings put global nudge_back_cfg 0` also switches the back gesture off.
-> - **Why it's public:** I hope DarkAspect1 finds some of these ideas useful for the main app. Any of this code may be taken upstream freely.
+> - **No warranty:** use it at your own risk; I'm not responsible if anything breaks. The back gesture and the brightness swipe hook into System UI (see [Recovery](#recovery)).
+> - **Why it's public:** I hope DarkAspect1 finds some of these ideas useful for the main app, and anyone is welcome to reuse the code (GPL-3.0, like the original).
 
-## What's different in this fork
+## What's different in Nudge+
 
-- **Color customization** (Slider HUD tab → Colors) for the volume slider HUD and the edge pops:
-  - *Simple:* one base and one accent color. Track and icon colors are derived automatically with enough contrast.
-  - *Advanced:* pick every color individually.
-  - Dark and Light Mode each keep their own palette.
-- **Follow System Theme:** a switch under Light Mode that lets the system decide between Dark and Light Mode.
-- **Nudge-style back gesture** (Xposed module): replaces System UI's floating back arrow with an edge pop in the same shape and colors as Nudge's pops. Turn it on in the Edge Pop tab and adjust depth, height, chevron and glow in the Slider HUD tab.
-- **Vector Module card** (Settings tab): module status, one-tap permission grant via Shizuku or root, a **back-gesture debug log** with a copy button, and a System UI restart button (no root needed).
-- **Extra button pop** (Edge Pop tab): an edge pop for an extra hardware button (made for the OnePlus 15 Plus Key), with an icon per press type, chosen from a searchable icon picker.
-- **Root as an alternative to Shizuku:** everything that uses Shizuku also works with root (Settings → Shizuku / Root → *Use root*).
-- **Fork notice:** the links in "About Nudge+" first remind you that this is a fork.
+- **New settings UI:** Features · Appearance · Settings, like the Android Settings app. Every feature has its own page; hidden settings (fluidity, blur, icon sizes, mixer sizes) are in "Advanced" sections.
+- **Custom colors** (Appearance) for the volume slider, the audio mixer and the edge pops: simple (one base and one accent color, with readable track and icon colors worked out for you) or advanced (every color separately). Dark and Light Mode each keep their own palette, and **Follow System Theme** switches between them.
+- **Nudge-style back gesture** (Xposed): replaces System UI's floating back arrow with an edge pop in the same shape and colors as Nudge's pops. Depth, height, chevron and glow are adjustable.
+- **Status-bar brightness swipe** (Xposed): swipe sideways along the status bar to change brightness, shown as a Nudge pop; swiping down still opens the shade. Sensitivity, take-over, dead zones and position are adjustable.
+- **Extra button pop:** an edge pop for an extra hardware button (made for the OnePlus 15 Plus Key) that shows what the press did, with an icon per press type (optionally separate on/off icons) from a searchable icon picker.
+- **Root as an alternative to Shizuku:** everything that uses Shizuku also works with root. Root is only asked for when you use it.
+- **Xposed module page** (Settings): module status per feature, one-tap permission grant, a **debug log** with a copy button, and a System UI restart button.
 
-**Back-gesture requirements:**
+## Requirements
 
-- Root with Zygisk (tested: KernelSU Next + NeoZygisk/ReZygisk)
-- [Vector](https://github.com/JingMatrix/Vector) or another Xposed framework with the modern libxposed API 101+ (only tested with Vector)
-- Module scope: **System UI**
-- Gesture navigation
-- `WRITE_SECURE_SETTINGS` for Nudge+, so it can send settings to System UI: one tap in Settings → Vector Module (via Shizuku or root), or `adb shell pm grant com.nudge.edge android.permission.WRITE_SECURE_SETTINGS`
+| Feature | No root | Shizuku or root | Root + Vector (Xposed) |
+|---|:---:|:---:|:---:|
+| Edge pops, volume slider, audio mixer, DND/Silent and Actions panels, persistent nudges, custom colors | ✅ | | |
+| Per-app volume, cloaked apps, DND via Shizuku/root, extra button on ROMs that hide the key | | ✅ | |
+| Back gesture pop, status-bar brightness swipe | | | ✅ |
 
-All other features work without root, just like in the original app.
+For the Xposed features: Zygisk (tested: KernelSU Next + NeoZygisk/ReZygisk), [Vector](https://github.com/JingMatrix/Vector) or another framework with the modern libxposed API 101+ (only tested with Vector), module scope **System UI**, gesture navigation for the back gesture, and `WRITE_SECURE_SETTINGS` for Nudge+ (one tap in Settings → Permissions via Shizuku or root, or `adb shell pm grant com.nudge.edge android.permission.WRITE_SECURE_SETTINGS`).
 
 ## Install
 
-1. **Uninstall the original Nudge first.** This build is signed with a different key, so it can't update over it (your Nudge settings are reset).
-2. Download the APK from [Releases](https://github.com/trstn-k/Nudge-Edge-xposed/releases) and install it.
-3. Open Nudge+ and enable its accessibility service (Shizuku can do this for you).
-4. *Optional, for the back gesture:* enable the Nudge+ module in Vector with **System UI** as scope, then reboot. In Nudge+, open Settings → Vector Module → *Grant via Shizuku*, then switch on **Back Gesture Pop** in the Edge Pop tab.
+1. **Uninstall the original Nudge first.** Nudge+ uses the same package name but is signed with a different key, so it can't update over it (your Nudge settings are reset).
+2. Download the APK from [Releases](https://github.com/trstn-k/Nudge-Edge-xposed/releases) (or use Obtainium) and install it.
+3. Open Nudge+ and enable its accessibility service (Shizuku or root can do this for you).
+4. *Optional, for the Xposed features:* enable the Nudge+ module in Vector with **System UI** as scope, then reboot. In Nudge+, grant the permission in Settings → Xposed module, then turn on **Back Gesture** or **Brightness Swipe** in the Features tab.
+
+## Recovery
+
+If System UI ever crash-loops after enabling the module:
+
+- reboot into your root manager's **safe mode** (KernelSU: turns off all modules), or
+- **disable the Nudge+ module in Vector** and reboot, or
+- with adb or a root shell: `settings put global nudge_back_cfg 0` switches the back gesture and brightness swipe off.
 
 ## Credits
 
-- **[Nudge](https://github.com/DarkAspect1/Nudge-Edge)** by DarkAspect1: the original app. This fork keeps its license, GPL-3.0 (see [LICENSE](LICENSE)).
+- **[Nudge](https://github.com/DarkAspect1/Nudge-Edge)** by DarkAspect1: the original app. Nudge+ keeps its license, **GPL-3.0** (see [LICENSE](LICENSE)); you're welcome to reuse any of the fork's code under it.
 - **[EdgeBackCustomizer](https://github.com/cq61tech/EdgeBackCustomizer)** by cq61tech (MIT): the back-gesture hook follows its approach (hooking `BackPanel.onDraw` / `BackPanelController.onMotionEvent` and passing settings through `Settings.Global`). No code was copied from it.
-- **[libxposed API](https://github.com/libxposed/api)**, compile-only dependency of the back-gesture module.
+- **[libxposed API](https://github.com/libxposed/api)**, compile-only dependency of the Xposed module; **[libsu](https://github.com/topjohnwu/libsu)** for root access.
 
 <br>
 
@@ -72,11 +93,11 @@ All other features work without root, just like in the original app.
 </p>
 
 <p align="center">
-  <a href="https://github.com/DarkAspect1/Nudge-Edge/releases/latest">
-    <img src="https://img.shields.io/github/v/release/DarkAspect1/Nudge-Edge?style=flat&logo=github&logoColor=white&label=Release&labelColor=1f1f2e&color=00b894" alt="Latest release">
+  <a href="https://github.com/trstn-k/Nudge-Edge-xposed/releases/latest">
+    <img src="https://img.shields.io/github/v/release/trstn-k/Nudge-Edge-xposed?style=flat&logo=github&logoColor=white&label=Release&labelColor=1f1f2e&color=00b894" alt="Latest release">
   </a>
-  <a href="https://github.com/DarkAspect1/Nudge-Edge/releases/latest">
-    <img src="https://img.shields.io/github/downloads/DarkAspect1/Nudge-Edge/total?style=flat&logo=github&logoColor=white&label=Downloads&labelColor=1f1f2e&color=6c5ce7" alt="Total downloads">
+  <a href="https://github.com/trstn-k/Nudge-Edge-xposed/releases/latest">
+    <img src="https://img.shields.io/github/downloads/trstn-k/Nudge-Edge-xposed/total?style=flat&logo=github&logoColor=white&label=Downloads&labelColor=1f1f2e&color=6c5ce7" alt="Total downloads">
   </a>
   <a href="https://github.com/DarkAspect1/Nudge-Edge/stargazers">
     <img src="https://img.shields.io/github/stars/DarkAspect1/Nudge-Edge?style=flat&logo=github&logoColor=white&label=Stars&labelColor=1f1f2e&color=fdcb6e" alt="Stars">
@@ -86,7 +107,7 @@ All other features work without root, just like in the original app.
 </p>
 
 <p align="center">
-  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/DarkAspect1/Nudge-Edge">
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/trstn-k/Nudge-Edge-xposed">
     <img src="assets/ObtainiumBadge.png" alt="Get it on Obtainium" height="56">
   </a>
 </p>
