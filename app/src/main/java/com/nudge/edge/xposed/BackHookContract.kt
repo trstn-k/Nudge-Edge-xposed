@@ -25,8 +25,9 @@ object BackHookContract {
     /**
      * 2: restart command, chevron/glow colors. 3: separate dark/light colors + theme rule.
      * 4: name fallbacks + per-feature status in the heartbeat (`f.<feature>=…`).
+     * 5: status-bar brightness swipe (`br*` config keys).
      */
-    const val HOOK_VERSION = 4
+    const val HOOK_VERSION = 5
 
     /** First hook version that understands [KEY_COMMAND]. */
     const val MIN_VERSION_RESTART_COMMAND = 2
@@ -35,6 +36,7 @@ object BackHookContract {
 /** Hook features that report their own status in the heartbeat. */
 object HookFeatures {
     const val BACK = "back"
+    const val BRIGHTNESS = "bright"
 }
 
 /**
@@ -77,12 +79,14 @@ data class BackHookConfig(
     val dark: BackPopColors = BackPopColors(),
     val light: BackPopColors = dark,
     /** Which set to draw: [THEME_DARK], [THEME_LIGHT], or [THEME_SYSTEM] (SystemUI's own night mode). */
-    val theme: String = THEME_DARK
+    val theme: String = THEME_DARK,
+    /** Status-bar brightness swipe; it draws in the back pop's colors. */
+    val brightness: BrightnessSwipeConfig = BrightnessSwipeConfig()
 ) {
     fun serialize(): String =
-        "v=3;en=${if (enabled) 1 else 0};" +
+        "v=4;en=${if (enabled) 1 else 0};" +
             "prot=$protrusionDp;h=$heightDp;chev=${if (chevron) 1 else 0};glow=${if (glow) 1 else 0};" +
-            "theme=$theme;" + colors("", dark) + ";" + colors("l", light)
+            "theme=$theme;" + colors("", dark) + ";" + colors("l", light) + ";" + brightness.serialize()
 
     private fun colors(prefix: String, c: BackPopColors): String =
         "${prefix}color=${hex(c.bulge)};" +
@@ -121,7 +125,7 @@ data class BackHookConfig(
             return if (luma < 150f) 0xFFFFFFFF.toInt() else 0xFF1C1C1E.toInt()
         }
 
-        /** Tolerant parser: anything unparseable (null, "0", garbage) means "disabled". Reads v1-v3. */
+        /** Tolerant parser: anything unparseable (null, "0", garbage) means "disabled". Reads v1-v4. */
         fun parse(raw: String?): BackHookConfig {
             if (raw.isNullOrBlank()) return BackHookConfig()
             val map = HashMap<String, String>()
@@ -151,8 +155,143 @@ data class BackHookConfig(
                     THEME_LIGHT -> THEME_LIGHT
                     THEME_SYSTEM -> THEME_SYSTEM
                     else -> THEME_DARK
-                }
+                },
+                brightness = BrightnessSwipeConfig.parse(map)
             )
+        }
+    }
+}
+
+object BrightnessSwipeContract {
+    /** First hook version with the brightness swipe. */
+    const val MIN_HOOK_VERSION = 5
+}
+
+/**
+ * Status-bar brightness swipe. Config keys `br*` inside [BackHookConfig]; missing keys (older Nudge+) = defaults, so
+ * the feature stays off until the app sends it.
+ */
+data class BrightnessSwipeConfig(
+    val enabled: Boolean = false,
+    /** Length of the brightness pill. */
+    val lengthDp: Float = DEFAULT_LENGTH_DP,
+    /** Thickness of the brightness pill. */
+    val thicknessDp: Float = DEFAULT_THICKNESS_DP,
+    /** 1 = dragging one pill length covers the whole range; 2 = half a length. */
+    val sensitivity: Float = 1f,
+    /** Touches that start this close to the left / right screen end are left alone. */
+    val deadZoneLeftDp: Float = 0f,
+    val deadZoneRightDp: Float = 0f,
+    /** How long the pop stays after the finger lifts, before it eases out. */
+    val hideDelayMs: Int = DEFAULT_HIDE_DELAY_MS,
+    /** Also on the lock screen (off by default). */
+    val onLockScreen: Boolean = false
+) {
+    fun serialize(): String =
+        "br=${if (enabled) 1 else 0};brlen=$lengthDp;brth=$thicknessDp;brsens=$sensitivity;" +
+            "brdzl=$deadZoneLeftDp;brdzr=$deadZoneRightDp;brhide=$hideDelayMs;brlock=${if (onLockScreen) 1 else 0}"
+
+    fun sanitized(): BrightnessSwipeConfig = copy(
+        lengthDp = lengthDp.coerceIn(MIN_LENGTH_DP, MAX_LENGTH_DP),
+        thicknessDp = thicknessDp.coerceIn(MIN_THICKNESS_DP, MAX_THICKNESS_DP),
+        sensitivity = sensitivity.coerceIn(MIN_SENSITIVITY, MAX_SENSITIVITY),
+        deadZoneLeftDp = deadZoneLeftDp.coerceIn(0f, MAX_DEAD_ZONE_DP),
+        deadZoneRightDp = deadZoneRightDp.coerceIn(0f, MAX_DEAD_ZONE_DP),
+        hideDelayMs = hideDelayMs.coerceIn(MIN_HIDE_DELAY_MS, MAX_HIDE_DELAY_MS)
+    )
+
+    companion object {
+        const val DEFAULT_LENGTH_DP = 200f
+        const val MIN_LENGTH_DP = 120f
+        const val MAX_LENGTH_DP = 320f
+        const val DEFAULT_THICKNESS_DP = 26f
+        const val MIN_THICKNESS_DP = 16f
+        const val MAX_THICKNESS_DP = 44f
+        const val MIN_SENSITIVITY = 0.5f
+        const val MAX_SENSITIVITY = 3f
+        const val MAX_DEAD_ZONE_DP = 120f
+        const val DEFAULT_HIDE_DELAY_MS = 1000
+        const val MIN_HIDE_DELAY_MS = 200
+        const val MAX_HIDE_DELAY_MS = 4000
+
+        fun parse(map: Map<String, String>): BrightnessSwipeConfig {
+            val d = BrightnessSwipeConfig()
+            return BrightnessSwipeConfig(
+                enabled = map["br"] == "1",
+                lengthDp = map["brlen"]?.toFloatOrNull() ?: d.lengthDp,
+                thicknessDp = map["brth"]?.toFloatOrNull() ?: d.thicknessDp,
+                sensitivity = map["brsens"]?.toFloatOrNull() ?: d.sensitivity,
+                deadZoneLeftDp = map["brdzl"]?.toFloatOrNull() ?: d.deadZoneLeftDp,
+                deadZoneRightDp = map["brdzr"]?.toFloatOrNull() ?: d.deadZoneRightDp,
+                hideDelayMs = map["brhide"]?.toIntOrNull() ?: d.hideDelayMs,
+                onLockScreen = map["brlock"] == "1"
+            ).sanitized()
+        }
+    }
+}
+
+/**
+ * Brightness math shared by the hook and the tests: AOSP's gamma curve (settingslib BrightnessUtils, inlined in
+ * SystemUI 17, so it's duplicated here) on SystemUI's 0..65535 slider scale, plus the relative drag mapping.
+ */
+object BrightnessMath {
+    const val GAMMA_SPACE_MAX = 65535
+    private const val R = 0.5f
+    private const val A = 0.17883277f
+    private const val B = 0.28466892f
+    private const val C = 0.5599107f
+
+    /** Slider position (0..[GAMMA_SPACE_MAX]) to linear brightness between [min] and [max]. */
+    fun gammaToLinear(gamma: Int, min: Float, max: Float, disableGamma: Boolean = false): Float {
+        val norm = gamma.coerceIn(0, GAMMA_SPACE_MAX) / GAMMA_SPACE_MAX.toFloat()
+        if (disableGamma) return min + (max - min) * norm
+        val ret = if (norm <= R) (norm / R) * (norm / R) else kotlin.math.exp((norm - C) / A) + B
+        return min + (max - min) * (ret.coerceIn(0f, 12f) / 12f)
+    }
+
+    /** Linear brightness between [min] and [max] to a slider position. */
+    fun linearToGamma(linear: Float, min: Float, max: Float, disableGamma: Boolean = false): Int {
+        if (max <= min) return 0
+        val norm = ((linear - min) / (max - min)).coerceIn(0f, 1f)
+        if (disableGamma) return kotlin.math.round(norm * GAMMA_SPACE_MAX).toInt()
+        val v = norm * 12f
+        val ret = if (v <= 1f) kotlin.math.sqrt(v) * R else A * kotlin.math.ln(v - B) + C
+        return kotlin.math.round(ret.coerceIn(0f, 1f) * GAMMA_SPACE_MAX).toInt()
+    }
+
+    /**
+     * Relative drag: starts at the current brightness and never jumps. Past either end the anchor moves with the
+     * finger, so dragging back changes brightness right away.
+     */
+    class RelativeSlider(startGamma: Int, private var anchorX: Float, private val pxPerFullRange: Float) {
+        var gamma: Int = startGamma.coerceIn(0, GAMMA_SPACE_MAX)
+            private set
+        private var startGamma = gamma
+
+        /** New finger x; returns true when this move just hit 0 or the maximum (for a haptic tick). */
+        fun moveTo(x: Float): Boolean {
+            val before = gamma
+            val raw = startGamma + ((x - anchorX) / pxPerFullRange * GAMMA_SPACE_MAX)
+            gamma = when {
+                raw >= GAMMA_SPACE_MAX -> { startGamma = GAMMA_SPACE_MAX; anchorX = x; GAMMA_SPACE_MAX }
+                raw <= 0f -> { startGamma = 0; anchorX = x; 0 }
+                else -> raw.toInt()
+            }
+            return gamma != before && (gamma == 0 || gamma == GAMMA_SPACE_MAX)
+        }
+    }
+
+    /** Which way a status-bar drag is going, once it is past [slop]. */
+    enum class Direction { UNDECIDED, HORIZONTAL, VERTICAL }
+
+    /** Horizontal only when clearly so (|dx| > 2·|dy|); anything else that moved past the slop is left alone. */
+    fun classify(dx: Float, dy: Float, slop: Float): Direction {
+        val ax = kotlin.math.abs(dx)
+        val ay = kotlin.math.abs(dy)
+        return when {
+            ax > slop && ax > 2f * ay -> Direction.HORIZONTAL
+            ay > slop -> Direction.VERTICAL
+            else -> Direction.UNDECIDED
         }
     }
 }

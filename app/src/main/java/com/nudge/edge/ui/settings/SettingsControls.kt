@@ -237,8 +237,10 @@ fun PopSetupTab(
             repository = repository
         )
 
-        // [nudge+] fork cards: back gesture, extra button
+        // [nudge+] fork cards: back gesture, brightness swipe, extra button
         com.nudge.edge.xposed.BackGestureToggleCard(settings = settings)
+
+        com.nudge.edge.xposed.BrightnessSwipeCard(settings = settings)
 
         com.nudge.edge.extrabutton.ExtraButtonPopCard(settings = settings, repository = repository)
         // [/nudge+]

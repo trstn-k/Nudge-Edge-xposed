@@ -36,6 +36,7 @@ class BackHookModule : XposedModule() {
                     "hookVersion=${BackHookContract.HOOK_VERSION}"
             )
             installHooks(param.classLoader)
+            BrightnessSwipe.install(this, param.classLoader)
             BackHookRuntime.lookupContextLater()
         } catch (t: Throwable) {
             BackHookRuntime.logError("onPackageReady", t)
@@ -257,7 +258,7 @@ class BackHookModule : XposedModule() {
             "gesture ${if (action == MotionEvent.ACTION_UP) "UP" else "CANCEL"} -> ${access.stateName(controller)}: " +
                 "frames=${BackBulgeRenderer.gestureFrames} maxProgress=${BackPanelAccess.fmt(BackBulgeRenderer.gestureMaxProgress)} " +
                 "window=${panel?.width}x${panel?.height} at ${BackBulgeRenderer.gestureWindowX},${BackBulgeRenderer.gestureWindowY} " +
-                "gravity=${lp?.gravity} cutoutMode=${lp?.layoutInDisplayCutoutMode} " +
+                "gravity=${lp?.gravity} cutoutMode=${if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) lp?.layoutInDisplayCutoutMode else "-"} " +
                 "rot=${panel?.display?.rotation} enabled=${BackHookRuntime.config.enabled} " +
                 "theme=${BackHookRuntime.config.theme} systemLight=${BackBulgeRenderer.gestureSystemLight}"
         )

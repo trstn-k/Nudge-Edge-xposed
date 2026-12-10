@@ -39,7 +39,9 @@ data class BackHookUiState(
     val chevron: Boolean = true,
     val glow: Boolean = false,
     val darkColors: BackPopCustomColors = BackPopCustomColors(),
-    val lightColors: BackPopCustomColors = BackPopCustomColors()
+    val lightColors: BackPopCustomColors = BackPopCustomColors(),
+    /** Status-bar brightness swipe (Nudge+); drawn in the back pop's colors. */
+    val brightness: BrightnessSwipeConfig = BrightnessSwipeConfig()
 ) {
     fun customColors(light: Boolean): BackPopCustomColors = if (light) lightColors else darkColors
 
@@ -72,7 +74,8 @@ data class BackHookUiState(
             settings.followSystemTheme -> BackHookConfig.THEME_SYSTEM
             settings.lightMode -> BackHookConfig.THEME_LIGHT
             else -> BackHookConfig.THEME_DARK
-        }
+        },
+        brightness = brightness.sanitized()
     )
 }
 
@@ -305,7 +308,17 @@ internal object BackHookStore {
             glow = p.getBoolean("glow", d.glow),
             darkColors = dark,
             // Until the light set is saved once, it starts as a copy of the colors picked before.
-            lightColors = if (p.getBoolean("light_colors_saved", false)) colors("light_") else dark
+            lightColors = if (p.getBoolean("light_colors_saved", false)) colors("light_") else dark,
+            brightness = BrightnessSwipeConfig(
+                enabled = p.getBoolean("plus_bright_enabled", false),
+                lengthDp = p.getFloat("plus_bright_length_dp", BrightnessSwipeConfig.DEFAULT_LENGTH_DP),
+                thicknessDp = p.getFloat("plus_bright_thickness_dp", BrightnessSwipeConfig.DEFAULT_THICKNESS_DP),
+                sensitivity = p.getFloat("plus_bright_sensitivity", 1f),
+                deadZoneLeftDp = p.getFloat("plus_bright_dead_left_dp", 0f),
+                deadZoneRightDp = p.getFloat("plus_bright_dead_right_dp", 0f),
+                hideDelayMs = p.getInt("plus_bright_hide_delay_ms", BrightnessSwipeConfig.DEFAULT_HIDE_DELAY_MS),
+                onLockScreen = p.getBoolean("plus_bright_lock_screen", false)
+            ).sanitized()
         )
     }
 
@@ -317,6 +330,14 @@ internal object BackHookStore {
             .putBoolean("chevron", state.chevron)
             .putBoolean("glow", state.glow)
             .putBoolean("light_colors_saved", true)
+            .putBoolean("plus_bright_enabled", state.brightness.enabled)
+            .putFloat("plus_bright_length_dp", state.brightness.lengthDp)
+            .putFloat("plus_bright_thickness_dp", state.brightness.thicknessDp)
+            .putFloat("plus_bright_sensitivity", state.brightness.sensitivity)
+            .putFloat("plus_bright_dead_left_dp", state.brightness.deadZoneLeftDp)
+            .putFloat("plus_bright_dead_right_dp", state.brightness.deadZoneRightDp)
+            .putInt("plus_bright_hide_delay_ms", state.brightness.hideDelayMs)
+            .putBoolean("plus_bright_lock_screen", state.brightness.onLockScreen)
             .remove("follow_pop_color")
             .remove("color")
         fun putColor(key: String, value: Int?) {

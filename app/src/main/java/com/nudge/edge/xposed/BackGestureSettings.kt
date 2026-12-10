@@ -354,6 +354,13 @@ fun VectorModuleCard(settings: NudgeSettings) {
                         "inactive with 3-button / 2-button navigation"
                     } else null
                 )
+                FeatureStatusLine(
+                    name = "Brightness swipe",
+                    status = heartbeat!!.feature(HookFeatures.BRIGHTNESS)
+                        ?: if (heartbeat!!.hookVersion < BrightnessSwipeContract.MIN_HOOK_VERSION) {
+                            null
+                        } else HookFeatureStatus(HookFeatureStatus.State.UNSUPPORTED, "no status")
+                )
             } else {
                 HintText(
                     "Enable $appName in the Vector app (scope: System UI), then tap Restart System UI. " +
@@ -472,7 +479,7 @@ fun VectorModuleCard(settings: NudgeSettings) {
 
 /** Refreshes permission + heartbeat whenever the screen resumes. */
 @Composable
-private fun BackHookStatusEffect() {
+internal fun BackHookStatusEffect() {
     val context = LocalContext.current
     var tick by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) {
@@ -487,7 +494,7 @@ private fun BackHookStatusEffect() {
 
 /** Keeps SystemUI's config in step with the back-gesture state and Nudge's colors. */
 @Composable
-private fun BackHookSyncEffect(settings: NudgeSettings, state: BackHookUiState, granted: Boolean) {
+internal fun BackHookSyncEffect(settings: NudgeSettings, state: BackHookUiState, granted: Boolean) {
     val context = LocalContext.current
     val config = remember(state, settings) { state.toConfig(settings) }
     LaunchedEffect(config, granted) {
@@ -496,7 +503,7 @@ private fun BackHookSyncEffect(settings: NudgeSettings, state: BackHookUiState, 
 }
 
 @Composable
-private fun SettingSwitchRow(
+internal fun SettingSwitchRow(
     title: String,
     subtitle: String,
     checked: Boolean,
@@ -548,7 +555,7 @@ private fun ActionRow(
 
 /** One hook feature as reported by SystemUI: active, active with defaults, or not supported on this ROM. */
 @Composable
-private fun FeatureStatusLine(name: String, status: HookFeatureStatus?, inactiveReason: String? = null) {
+internal fun FeatureStatusLine(name: String, status: HookFeatureStatus?, inactiveReason: String? = null) {
     val (text, isProblem) = when {
         status == null -> "$name: no status yet (restart System UI)" to false
         status.state == HookFeatureStatus.State.UNSUPPORTED ->
