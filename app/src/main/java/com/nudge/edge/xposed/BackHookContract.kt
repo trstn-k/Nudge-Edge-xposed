@@ -27,8 +27,9 @@ object BackHookContract {
      * 4: name fallbacks + per-feature status in the heartbeat (`f.<feature>=…`).
      * 5: status-bar brightness swipe (`br*` config keys). 6: brightness take-over sensitivity + over-the-bar position.
      * 7: a second package-ready call (other class loader) no longer overwrites an active status with "not supported".
+     * 8: brightness pop spans the full screen width and stays put (only the bar level moves).
      */
-    const val HOOK_VERSION = 7
+    const val HOOK_VERSION = 8
 
     /** First hook version that understands [KEY_COMMAND]. */
     const val MIN_VERSION_RESTART_COMMAND = 2

@@ -172,6 +172,7 @@ fun BrightnessSwipePage() {
                 "Slider thickness", config.thicknessDp,
                 BrightnessSwipeConfig.MIN_THICKNESS_DP..BrightnessSwipeConfig.MAX_THICKNESS_DP, 2f
             ) { v -> update { it.copy(thicknessDp = v) } }
+            PlusNote("The pop always spans the whole screen width and stays put; length and thickness only size the brightness bar inside it.")
         }
 
         SectionHeader("Behavior")

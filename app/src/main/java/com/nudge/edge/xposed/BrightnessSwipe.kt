@@ -231,7 +231,7 @@ internal object BrightnessSwipe {
         slider = BrightnessMath.RelativeSlider(start, event.rawX, lengthPx / config.sensitivity)
         range = info
         phase = Phase.TAKEN
-        BrightnessOverlay.show(view, event.rawX, start / BrightnessMath.GAMMA_SPACE_MAX.toFloat(), config)
+        BrightnessOverlay.show(view, start / BrightnessMath.GAMMA_SPACE_MAX.toFloat(), config)
         if (takeoversLogged < TAKEOVER_LOGS) {
             takeoversLogged++
             BackHookRuntime.log(
@@ -251,7 +251,7 @@ internal object BrightnessSwipe {
             displayId,
             BrightnessMath.gammaToLinear(s.gamma, info.min, info.max, BrightnessControl.disableGamma)
         )
-        BrightnessOverlay.update(event.rawX, s.gamma / BrightnessMath.GAMMA_SPACE_MAX.toFloat())
+        BrightnessOverlay.update(s.gamma / BrightnessMath.GAMMA_SPACE_MAX.toFloat())
     }
 
     private fun onEnd(view: View): Decision {
@@ -446,11 +446,10 @@ internal object BrightnessOverlay {
     private var windowDisplay = -1
     private val handler = Handler(Looper.getMainLooper())
     private var animator: ValueAnimator? = null
-    private val location = IntArray(2)
 
     private val hideRunnable = Runnable { animateTo(0f, OUT_MS, AccelerateInterpolator()) }
 
-    fun show(anchor: View, rawX: Float, level: Float, config: BrightnessSwipeConfig) {
+    fun show(anchor: View, level: Float, config: BrightnessSwipeConfig) {
         val v = ensureWindow(anchor) ?: return
         handler.removeCallbacks(hideRunnable)
         val density = anchor.resources.displayMetrics.density
@@ -468,14 +467,13 @@ internal object BrightnessOverlay {
         )
         resizeWindow(v)
         v.visibility = View.VISIBLE
-        update(rawX, level)
+        update(level)
         animateTo(1f, IN_MS, DecelerateInterpolator(1.6f))
     }
 
-    fun update(rawX: Float, level: Float) {
+    /** The pop stays put (full width, bar centered); only the brightness level moves. */
+    fun update(level: Float) {
         val v = view ?: return
-        v.getLocationOnScreen(location)
-        v.centerX = rawX - location[0]
         v.level = level.coerceIn(0f, 1f)
         v.invalidate()
     }
@@ -590,7 +588,6 @@ internal object BrightnessOverlay {
  */
 private class BrightnessPopView(context: Context) : View(context) {
     var progress = 0f
-    var centerX = 0f
     var level = 0f
 
     private var barHeight = 0f
@@ -652,23 +649,25 @@ private class BrightnessPopView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         val p = progress.coerceIn(0f, 1f)
-        if (p <= 0.002f || lengthPx <= 0f) return
-        val bodyWidth = lengthPx + 2f * pad
+        if (p <= 0.002f || lengthPx <= 0f || width <= 0) return
+        // The pop always spans the whole screen width and doesn't follow the finger; "Slider length" only sets the
+        // brightness bar, which sits centered in it.
         val depth = fullDepth() * p
-        val half = bodyWidth / 2f
-        val cx = centerX.coerceIn(half + shoulder, max(half + shoulder, width - half - shoulder))
-        buildPop(popPath, cx - half, cx + half, depth)
+        buildPop(popPath, 0f, width.toFloat(), depth)
         canvas.drawPath(popPath, popPaint)
+        val cx = width / 2f
+        val barLength = min(lengthPx, width - 2f * (pad + (thicknessPx + 2f * pad) / 2f))
+        if (barLength <= thicknessPx) return
 
         val alpha = (p * p * 255f).toInt().coerceIn(0, 255)
         val bottom = depth - pad
         val top = bottom - thicknessPx
         if (top < 0f) return
         val radius = thicknessPx / 2f
-        pill.set(cx - lengthPx / 2f, top, cx + lengthPx / 2f, bottom)
+        pill.set(cx - barLength / 2f, top, cx + barLength / 2f, bottom)
         trackPaint.alpha = alpha
         canvas.drawRoundRect(pill, radius, radius, trackPaint)
-        val fillRight = pill.left + max(thicknessPx, lengthPx * level)
+        val fillRight = pill.left + max(thicknessPx, barLength * level)
         fillRect.set(pill.left, top, min(fillRight, pill.right), bottom)
         fillPaint.alpha = alpha
         canvas.drawRoundRect(fillRect, radius, radius, fillPaint)
@@ -692,7 +691,8 @@ private class BrightnessPopView(context: Context) : View(context) {
         }
     }
 
-    /** Top-edge pop: edge-pop flare (as in BackBulgeRenderer's bulge) into straight sides and a rounded bottom. */
+    /** Top-edge pop: edge-pop flare (as in BackBulgeRenderer's bulge) into straight sides and a rounded bottom.
+     *  Drawn edge to edge, so the flares sit just outside the screen and only the rounded bottom corners show. */
     private fun buildPop(path: Path, left: Float, right: Float, depth: Float) {
         val r = min((thicknessPx + 2f * pad) / 2f, depth / 2f)
         val sh = min(shoulder, depth * 0.5f)
